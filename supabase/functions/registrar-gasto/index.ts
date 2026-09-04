@@ -12,8 +12,17 @@
 //   TOKEN_ATAJOS: una cadena larga y aleatoria que solo conozcas tú.
 //   (SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY las inyecta Supabase.)
 //
+// MULTIUSUARIO (migración 04-09-2026): cada movimiento pertenece a
+// un usuario (columna user_id). El token identifica al usuario:
+//   - Un token dado de alta en la tabla `tokens_atajos` -> su usuario.
+//   - El TOKEN_ATAJOS de los Secrets (compatibilidad con los atajos
+//     ya montados) -> el usuario más antiguo de auth.users (el dueño
+//     original de la app). No hay que tocar nada en el iPhone.
+// Las reglas de categorización y la deduplicación también son por
+// usuario. Las categorías siguen siendo compartidas.
+//
 // Petición esperada (POST, JSON):
-//   Cabeceras: x-token: <TOKEN_ATAJOS>
+//   Cabeceras: x-token: <TOKEN_ATAJOS o token de tokens_atajos>
 //   Cuerpo: { "importe": "12,50", "comercio": "Mercadona", "fecha": "..." }
 //   El importe admite formato español ("12,50") o número (12.5).
 //
@@ -37,7 +46,7 @@
 // -> gasto de 60 € + deuda de 45 €.
 // ============================================================
 
-import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
 function parsearImporte(valor: unknown): number | null {
   if (typeof valor === 'number' && isFinite(valor)) return Math.abs(valor)
@@ -78,15 +87,49 @@ function parsearFecha(valor: unknown): string {
   return new Date().toISOString().slice(0, 10)
 }
 
+/**
+ * Traduce el token de la cabecera x-token al usuario dueño del
+ * movimiento. Devuelve null si el token no es válido.
+ */
+async function usuarioDelToken(
+  supabase: SupabaseClient,
+  token: string,
+): Promise<string | null> {
+  // 1) Tokens por usuario (tabla tokens_atajos)
+  const { data: fila } = await supabase
+    .from('tokens_atajos')
+    .select('user_id')
+    .eq('token', token)
+    .maybeSingle()
+  if (fila?.user_id) return fila.user_id as string
+
+  // 2) Compatibilidad: el TOKEN_ATAJOS original de los Secrets
+  //    pertenece al usuario más antiguo (el dueño original).
+  const esperado = Deno.env.get('TOKEN_ATAJOS')
+  if (esperado && token === esperado) {
+    const { data } = await supabase.auth.admin.listUsers({ page: 1, perPage: 100 })
+    const usuarios = (data?.users ?? [])
+      .slice()
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    if (usuarios.length > 0) return usuarios[0].id
+  }
+  return null
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Método no permitido', { status: 405 })
   }
 
-  // --- Autenticación con token secreto ---
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  )
+
+  // --- Autenticación con token secreto: el token identifica al usuario ---
   const token = req.headers.get('x-token')
-  const esperado = Deno.env.get('TOKEN_ATAJOS')
-  if (!esperado || token !== esperado) {
+  const userId = token ? await usuarioDelToken(supabase, token) : null
+  if (!userId) {
     return new Response('No autorizado', { status: 401 })
   }
 
@@ -139,17 +182,14 @@ Deno.serve(async (req) => {
     })
   }
 
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  )
-
   // --- Deduplicación: mismo comercio e importe en la misma fecha,
-  //     registrado hace menos de 2 minutos (Atajos a veces reintenta) ---
+  //     registrado hace menos de 2 minutos (Atajos a veces reintenta).
+  //     Solo entre los movimientos del propio usuario. ---
   const hace2min = new Date(Date.now() - 2 * 60 * 1000).toISOString()
   const { data: duplicados } = await supabase
     .from('gastos')
     .select('id')
+    .eq('user_id', userId)
     .eq('fecha', fecha)
     .eq('importe', importe)
     .eq('comercio', comercio)
@@ -186,12 +226,13 @@ Deno.serve(async (req) => {
     }
   }
 
-  // --- 2) Categorización automática por reglas (solo gastos: las reglas
-  //     describen comercios, no fuentes de ingreso) ---
+  // --- 2) Categorización automática por reglas del usuario (solo gastos:
+  //     las reglas describen comercios, no fuentes de ingreso) ---
   if (categoriaId === null && tipo === 'gasto') {
     const { data: reglas } = await supabase
       .from('reglas')
       .select('patron, categoria_id')
+      .eq('user_id', userId)
     if (reglas) {
       const comercioMin = comercio.toLowerCase()
       for (const regla of reglas) {
@@ -206,6 +247,7 @@ Deno.serve(async (req) => {
   const { data, error } = await supabase
     .from('gastos')
     .insert({
+      user_id: userId,
       fecha,
       importe,
       comercio,
@@ -230,6 +272,7 @@ Deno.serve(async (req) => {
     const { data: d } = await supabase
       .from('deudas')
       .insert({
+        user_id: userId,
         fecha,
         concepto: comercio,
         importe: importeDeuda,
