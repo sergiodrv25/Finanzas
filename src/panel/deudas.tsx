@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import type { Deuda, DeudaRecurrente } from '../types'
 import { formatearImporte, hoyISO } from '../lib/formato'
-import Icono from './iconos'
+import { CabSeccion } from './secciones'
 
 function fechaCorta(iso: string): string {
   const [, m, d] = iso.split('-')
   const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
   return `${Number(d)} ${meses[Number(m) - 1]}`
 }
+
+const TH = 'border-b border-linea px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[.07em] text-tinta-3 uppercase'
+const TD = 'border-b border-linea px-2.5 py-[7px]'
+const IN = 'bg-superficie px-3 py-2 !text-[13px] text-tinta outline-none placeholder:text-tinta-3 border-r border-borde focus:bg-superficie-2'
 
 interface Props {
   deudas: Deuda[]
@@ -32,7 +36,7 @@ export function Deudas({
 }: Props) {
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [mostrandoForm, setMostrandoForm] = useState<'ninguno' | 'recurrente'>('ninguno')
+  const [mostrandoFormRec, setMostrandoFormRec] = useState(false)
 
   // Alta rápida (siempre visible)
   const [fecha, setFecha] = useState(hoyISO())
@@ -71,14 +75,6 @@ export function Deudas({
     }
   }
 
-  function limpiarFormRec() {
-    setConceptoRec('')
-    setDeudorRec('')
-    setImporteRec('')
-    setDia('1')
-    setMostrandoForm('ninguno')
-  }
-
   const importeNum = Number(importe.replace(',', '.'))
   const formValido = concepto.trim().length > 0 && isFinite(importeNum) && importeNum > 0
   const importeRecNum = Number(importeRec.replace(',', '.'))
@@ -95,185 +91,191 @@ export function Deudas({
     })
   }
 
+  function limpiarFormRec() {
+    setConceptoRec('')
+    setDeudorRec('')
+    setImporteRec('')
+    setDia('1')
+    setMostrandoFormRec(false)
+  }
+
   return (
-    <div className="mb-3 rounded-2xl border border-borde bg-superficie p-5" id="deudas">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold">Me deben</h2>
-          <p className="text-xs text-tinta-3">
-            Deudas pendientes de cobro · desde el atajo: «60 cena <b>deben 45</b>»
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs text-tinta-3">Total pendiente</p>
-          <p className={`num text-xl font-semibold ${totalPendiente > 0 ? 'text-ambar' : 'text-tinta-3'}`}>
-            {formatearImporte(totalPendiente)}
-          </p>
-        </div>
-      </div>
+    <div id="deudas">
+      <CabSeccion
+        titulo="Me deben"
+        resumen={`pendiente ${formatearImporte(totalPendiente)} · desde el atajo: «60 cena deben 45»`}
+      />
 
       {!disponible && (
-        <p className="rounded-xl border border-borde bg-superficie-2 px-4 py-3 text-sm text-tinta-2">
+        <p className="mt-3 rounded-xl border border-borde bg-superficie px-4 py-3 text-sm text-tinta-2">
           Falta ejecutar <code className="text-tinta">supabase/migracion-deudas.sql</code> en el SQL Editor de Supabase para activar esta sección.
         </p>
       )}
 
-      {error && <p className="mb-2 text-xs text-rojo">{error}</p>}
+      {error && <p className="mt-2 text-xs text-rojo">{error}</p>}
 
       {disponible && (
-        <div
-          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-borde bg-superficie-2/40 p-3"
-          onKeyDown={(e) => { if (e.key === 'Enter') crearRapida() }}
-        >
-          <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)}
-            className="num w-34 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento"
-            aria-label="Fecha de la deuda" />
-          <input placeholder="Concepto (cena, entradas…)" value={concepto} onChange={(e) => setConcepto(e.target.value)}
-            className="min-w-40 flex-1 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
-          <input placeholder="Quién" list="deudores-conocidos" value={deudor} onChange={(e) => setDeudor(e.target.value)}
-            className="w-32 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
-          <datalist id="deudores-conocidos">
-            {deudoresConocidos.map((d) => <option key={d} value={d} />)}
-          </datalist>
-          <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
-            className="num w-20 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
-          <button type="button" disabled={!formValido || ocupado !== null} onClick={crearRapida}
-            className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
-            {ocupado === 'crear' ? '…' : '+ Me deben'}
-          </button>
-        </div>
-      )}
-
-      {disponible && (
-        <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
-          {/* ------------------------------- Pendientes + historial */}
-          <div>
-            {pendientes.length === 0 && (
-              <p className="py-6 text-center text-sm text-tinta-3">Nadie te debe nada ahora mismo. 🎉</p>
-            )}
-            {pendientes.map((d) => (
-              <div key={d.id} className="flex items-center gap-2.5 border-b border-borde py-2 last:border-b-0">
-                <div className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-superficie-2 text-tinta-2">
-                  <Icono id={d.origen === 'recurrente' ? 'repetir' : 'monedas'} tam={14} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold">
-                    {d.concepto}
-                    {d.deudor && <span className="font-normal text-tinta-2"> · {d.deudor}</span>}
-                  </p>
-                  <p className="text-[11.5px] text-tinta-3">
-                    {fechaCorta(d.fecha)}
-                    {d.origen === 'atajo' && ' · del atajo'}
-                    {d.origen === 'recurrente' && ' · recurrente'}
-                  </p>
-                </div>
-                <span className="num text-[13px] font-semibold">{formatearImporte(d.importe)}</span>
-                <button
-                  type="button"
-                  disabled={ocupado !== null}
-                  onClick={() => void ejecutar(d.id, () => onCobrar(d))}
-                  className="rounded-lg bg-acento px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
-                  title="Marcar como cobrada (crea un ingreso en Reembolsos)"
-                >
-                  {ocupado === d.id ? '…' : '✓ Cobrada'}
-                </button>
-                <button
-                  type="button"
-                  disabled={ocupado !== null}
-                  onClick={() => void ejecutar('del' + d.id, () => onEliminar(d.id))}
-                  className="rounded-lg border border-borde px-2 py-1 text-xs text-tinta-3 hover:text-rojo"
-                  title="Eliminar sin cobrar"
-                  aria-label="Eliminar deuda"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-
-            {cobradas.length > 0 && (
-              <>
-                <p className="mt-4 mb-1 text-[11px] font-semibold tracking-wider text-tinta-3 uppercase">
-                  Cobradas recientemente
-                </p>
-                {cobradas.map((d) => (
-                  <div key={d.id} className="flex items-center gap-2 py-1 text-[12.5px] text-tinta-3">
-                    <span className="text-verde">✓</span>
-                    <span className="truncate">
-                      {d.concepto}
-                      {d.deudor ? ` · ${d.deudor}` : ''}
-                    </span>
-                    <span className="num ml-auto">{formatearImporte(d.importe)}</span>
-                  </div>
-                ))}
-              </>
-            )}
-
+        <>
+          {/* ------------------------------- Alta rápida */}
+          <div
+            className="mt-3 flex overflow-hidden rounded-[10px] border border-borde"
+            onKeyDown={(e) => { if (e.key === 'Enter') crearRapida() }}
+          >
+            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)}
+              className={`num w-34 flex-none ${IN}`} aria-label="Fecha de la deuda" />
+            <input placeholder="Concepto (cena, entradas…)" value={concepto} onChange={(e) => setConcepto(e.target.value)}
+              className={`min-w-0 flex-1 ${IN}`} />
+            <input placeholder="Quién" list="deudores-conocidos" value={deudor} onChange={(e) => setDeudor(e.target.value)}
+              className={`w-32 flex-none ${IN}`} />
+            <datalist id="deudores-conocidos">
+              {deudoresConocidos.map((d) => <option key={d} value={d} />)}
+            </datalist>
+            <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
+              className={`num w-20 flex-none ${IN}`} />
+            <button type="button" disabled={!formValido || ocupado !== null} onClick={crearRapida}
+              className="flex-none bg-acento px-4 !text-[13px] font-semibold text-white disabled:opacity-40">
+              {ocupado === 'crear' ? '…' : '+ Me deben'}
+            </button>
           </div>
 
-          {/* ------------------------------- Recurrentes */}
-          <div className="rounded-xl border border-borde bg-superficie-2/40 p-4">
-            <p className="mb-1 text-[13px] font-semibold">Recurrentes mensuales</p>
-            <p className="mb-2 text-[11.5px] text-tinta-3">
-              Se generan solas cada mes (p. ej. tu plan familiar de Spotify).
-            </p>
-            {recurrentes.length === 0 && (
-              <p className="py-3 text-center text-[12.5px] text-tinta-3">Ninguna configurada.</p>
-            )}
-            {recurrentes.map((r) => (
-              <div key={r.id} className="flex items-center gap-2 border-b border-borde py-1.5 text-[12.5px] last:border-b-0">
-                <Icono id="repetir" tam={12} className="flex-none text-tinta-3" />
-                <span className="min-w-0 flex-1 truncate">
-                  {r.concepto}
-                  {r.deudor && <span className="text-tinta-3"> · {r.deudor}</span>}
-                  <span className="text-tinta-3"> · día {r.dia}</span>
-                </span>
-                <span className="num font-semibold">{formatearImporte(r.importe)}</span>
+          <div className="mt-2 grid gap-x-12 gap-y-4 xl:grid-cols-[1fr_360px]">
+            {/* ------------------------------- Pendientes + cobradas */}
+            <div>
+              {pendientes.length === 0 && cobradas.length === 0 && (
+                <p className="py-6 text-center text-sm text-tinta-3">Nadie te debe nada ahora mismo. 🎉</p>
+              )}
+              {(pendientes.length > 0 || cobradas.length > 0) && (
+                <table className="num w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr>
+                      <th className={TH}>Fecha</th>
+                      <th className={TH}>Concepto</th>
+                      <th className={TH}>Quién</th>
+                      <th className={`${TH} text-right`}>Importe</th>
+                      <th className={TH} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendientes.map((d) => (
+                      <tr key={d.id} className="hover:bg-white/[0.02]">
+                        <td className={`${TD} whitespace-nowrap text-tinta-3`}>{fechaCorta(d.fecha)}</td>
+                        <td className={`${TD} font-medium`}>
+                          {d.concepto}
+                          {d.origen === 'atajo' && <span className="font-normal text-tinta-3"> · del atajo</span>}
+                          {d.origen === 'recurrente' && <span className="font-normal text-tinta-3"> · recurrente</span>}
+                        </td>
+                        <td className={`${TD} text-tinta-3`}>{d.deudor || '—'}</td>
+                        <td className={`${TD} text-right font-semibold`}>{formatearImporte(d.importe)}</td>
+                        <td className={`${TD} text-right whitespace-nowrap`}>
+                          <button
+                            type="button"
+                            disabled={ocupado !== null}
+                            onClick={() => void ejecutar(d.id, () => onCobrar(d))}
+                            className="rounded-lg bg-acento px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                            title="Marcar como cobrada (crea un ingreso en Reembolsos)"
+                          >
+                            {ocupado === d.id ? '…' : '✓ Cobrada'}
+                          </button>{' '}
+                          <button
+                            type="button"
+                            disabled={ocupado !== null}
+                            onClick={() => void ejecutar('del' + d.id, () => onEliminar(d.id))}
+                            className="px-1 text-xs text-tinta-3 hover:text-rojo"
+                            title="Eliminar sin cobrar"
+                            aria-label="Eliminar deuda"
+                          >
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {cobradas.map((d) => (
+                      <tr key={d.id} className="text-tinta-3">
+                        <td className={`${TD} whitespace-nowrap`}><span className="text-verde">✓</span> {fechaCorta(d.fecha)}</td>
+                        <td className={TD}>{d.concepto}</td>
+                        <td className={TD}>{d.deudor || '—'}</td>
+                        <td className={`${TD} text-right`}>{formatearImporte(d.importe)}</td>
+                        <td className={TD} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* ------------------------------- Recurrentes */}
+            <div>
+              <table className="num w-full border-collapse text-[13px]">
+                <thead>
+                  <tr>
+                    <th className={TH}>Recurrente</th>
+                    <th className={TH}>Quién</th>
+                    <th className={`${TH} text-right`}>€/mes</th>
+                    <th className={`${TH} text-right`}>Día</th>
+                    <th className={TH} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {recurrentes.length === 0 && (
+                    <tr><td colSpan={5} className={`${TD} py-4 text-center text-tinta-3`}>Ninguna configurada. Se generan solas cada mes (p. ej. tu plan familiar de Spotify).</td></tr>
+                  )}
+                  {recurrentes.map((r) => (
+                    <tr key={r.id}>
+                      <td className={`${TD} font-medium`}>{r.concepto}</td>
+                      <td className={`${TD} text-tinta-3`}>{r.deudor || '—'}</td>
+                      <td className={`${TD} text-right font-semibold`}>{formatearImporte(r.importe)}</td>
+                      <td className={`${TD} text-right text-tinta-3`}>{r.dia}</td>
+                      <td className={`${TD} text-right`}>
+                        <button
+                          type="button"
+                          disabled={ocupado !== null}
+                          onClick={() => void ejecutar('rec' + r.id, () => onEliminarRecurrente(r.id))}
+                          className="text-xs text-tinta-3 hover:text-rojo"
+                          aria-label={`Eliminar recurrente ${r.concepto}`}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {!mostrandoFormRec ? (
                 <button
                   type="button"
-                  disabled={ocupado !== null}
-                  onClick={() => void ejecutar('rec' + r.id, () => onEliminarRecurrente(r.id))}
-                  className="text-tinta-3 hover:text-rojo"
-                  aria-label={`Eliminar recurrente ${r.concepto}`}
+                  onClick={() => setMostrandoFormRec(true)}
+                  className="mt-3 rounded-lg border border-borde px-3 py-1.5 !text-[12.5px] text-tinta-2 hover:bg-superficie"
                 >
-                  ✕
+                  + Añadir recurrente
                 </button>
-              </div>
-            ))}
-
-            {mostrandoForm !== 'recurrente' ? (
-              <button
-                type="button"
-                onClick={() => setMostrandoForm('recurrente')}
-                className="mt-3 rounded-lg border border-borde px-3 py-1.5 !text-[12.5px] text-tinta-2 hover:bg-superficie"
-              >
-                + Añadir recurrente
-              </button>
-            ) : (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input placeholder="Concepto (Spotify…)" value={conceptoRec} onChange={(e) => setConceptoRec(e.target.value)}
-                  className="w-36 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="Quién" list="deudores-conocidos" value={deudorRec} onChange={(e) => setDeudorRec(e.target.value)}
-                  className="w-24 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="€/mes" inputMode="decimal" value={importeRec} onChange={(e) => setImporteRec(e.target.value)}
-                  className="num w-18 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <label className="flex items-center gap-1 !text-[12.5px] text-tinta-3">
-                  día
-                  <input inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value)}
-                    className="num w-11 rounded-lg border border-borde bg-superficie px-2 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                </label>
-                <button type="button" disabled={!formRecValido || ocupado !== null}
-                  onClick={() => void ejecutar('crearrec', async () => {
-                    await onCrearRecurrente({ concepto: conceptoRec, deudor: deudorRec, importe: importeRecNum, dia: Number(dia) || 1 })
-                    limpiarFormRec()
-                  })}
-                  className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
-                  Guardar
-                </button>
-                <button type="button" onClick={limpiarFormRec} className="!text-[12.5px] text-tinta-3">Cancelar</button>
-              </div>
-            )}
+              ) : (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input placeholder="Concepto (Spotify…)" value={conceptoRec} onChange={(e) => setConceptoRec(e.target.value)}
+                    className="w-36 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
+                  <input placeholder="Quién" list="deudores-conocidos" value={deudorRec} onChange={(e) => setDeudorRec(e.target.value)}
+                    className="w-24 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
+                  <input placeholder="€/mes" inputMode="decimal" value={importeRec} onChange={(e) => setImporteRec(e.target.value)}
+                    className="num w-18 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
+                  <label className="flex items-center gap-1 !text-[12.5px] text-tinta-3">
+                    día
+                    <input inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value)}
+                      className="num w-11 rounded-lg border border-borde bg-superficie px-2 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
+                  </label>
+                  <button type="button" disabled={!formRecValido || ocupado !== null}
+                    onClick={() => void ejecutar('crearrec', async () => {
+                      await onCrearRecurrente({ concepto: conceptoRec, deudor: deudorRec, importe: importeRecNum, dia: Number(dia) || 1 })
+                      limpiarFormRec()
+                    })}
+                    className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
+                    Guardar
+                  </button>
+                  <button type="button" onClick={limpiarFormRec} className="!text-[12.5px] text-tinta-3">Cancelar</button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   )

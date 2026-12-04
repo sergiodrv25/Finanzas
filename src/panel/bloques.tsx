@@ -51,12 +51,11 @@ export function Presupuestos({ categorias, presupuestos, gastoMes, diasRestantes
   }
 
   return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-sm font-semibold">Presupuestos</h2>
-          <p className="mb-3 text-xs text-tinta-3">Límite mensual por categoría</p>
-        </div>
+    <div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-tinta-3/70 pt-7 pb-2">
+        <h2 className="text-[13px] font-semibold">Presupuestos</h2>
+        <div className="flex items-center gap-3">
+          <p className="text-[11.5px] text-tinta-3">límite mensual por categoría</p>
         {!editando ? (
           <button
             type="button"
@@ -84,14 +83,15 @@ export function Presupuestos({ categorias, presupuestos, gastoMes, diasRestantes
             </button>
           </div>
         )}
+        </div>
       </div>
 
-      {error && <p className="mb-2 text-xs text-rojo">{error}</p>}
+      {error && <p className="mt-2 text-xs text-rojo">{error}</p>}
 
       {!editando ? (
-        <>
+        <div className="mt-3 grid gap-x-12 lg:grid-cols-2">
           {presupuestos.length === 0 && (
-            <p className="py-6 text-center text-sm text-tinta-3">
+            <p className="py-6 text-center text-sm text-tinta-3 lg:col-span-2">
               Sin presupuestos todavía. Pulsa «Editar» para fijar límites mensuales.
             </p>
           )}
@@ -124,9 +124,9 @@ export function Presupuestos({ categorias, presupuestos, gastoMes, diasRestantes
               </div>
             )
           })}
-        </>
+        </div>
       ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+        <div className="mt-3 grid grid-cols-3 gap-x-8 gap-y-2">
           {catsGasto.map((c) => (
             <label key={c.id} className="flex items-center justify-between gap-2 text-[13px] text-tinta-2">
               <span className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
@@ -206,11 +206,13 @@ export function TablaMovimientos({ movs, categorias }: TablaProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5" id="movimientos">
-      <h2 className="text-sm font-semibold">Movimientos</h2>
-      <p className="mb-3 text-xs text-tinta-3">{filtrados.length} registros en el período seleccionado</p>
+    <div id="movimientos">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-tinta-3/70 pt-7 pb-2">
+        <h2 className="text-[13px] font-semibold">Movimientos</h2>
+        <p className="num text-[11.5px] text-tinta-3">{filtrados.length} registros en el período seleccionado</p>
+      </div>
 
-      <div className="mb-3 flex flex-wrap gap-2">
+      <div className="mt-3 mb-2 flex flex-wrap gap-2">
         <input
           type="search"
           placeholder="Buscar comercio o nota…"
@@ -248,7 +250,7 @@ export function TablaMovimientos({ movs, categorias }: TablaProps) {
         <thead>
           <tr>
             {['Fecha', 'Comercio / concepto', 'Categoría', 'Origen', 'Importe'].map((h, i) => (
-              <th key={h} className={`border-b border-borde px-2.5 py-2 text-[11px] font-semibold tracking-wider text-tinta-3 uppercase ${i === 4 ? 'text-right' : 'text-left'}`}>
+              <th key={h} className={`border-b border-linea px-2.5 py-2 text-[10.5px] font-medium tracking-[.07em] text-tinta-3 uppercase ${i === 4 ? 'text-right' : 'text-left'}`}>
                 {h}
               </th>
             ))}
@@ -260,21 +262,21 @@ export function TablaMovimientos({ movs, categorias }: TablaProps) {
             const esIngreso = g.tipo === 'ingreso'
             return (
               <tr key={g.id} className="hover:bg-white/[0.025]">
-                <td className="border-b border-borde px-2.5 py-2 whitespace-nowrap text-tinta-3">{fechaCortaTabla(g.fecha)}</td>
-                <td className="border-b border-borde px-2.5 py-2 font-medium">
+                <td className="border-b border-linea px-2.5 py-2 whitespace-nowrap text-tinta-3">{fechaCortaTabla(g.fecha)}</td>
+                <td className="border-b border-linea px-2.5 py-2 font-medium">
                   {g.comercio}
                   {g.descripcion && <span className="ml-2 text-xs text-tinta-3">{g.descripcion}</span>}
                 </td>
-                <td className="border-b border-borde px-2.5 py-2">
+                <td className="border-b border-linea px-2.5 py-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-superficie-2 px-2.5 py-0.5 text-xs text-tinta-2">
                     <i className="inline-block h-2 w-2 flex-none rounded-full" style={{ background: colorCategoria(cat.id, cat.color) }} />
                     {cat.nombre}
                   </span>
                 </td>
-                <td className="border-b border-borde px-2.5 py-2 text-[11.5px] text-tinta-3">
+                <td className="border-b border-linea px-2.5 py-2 text-[11.5px] text-tinta-3">
                   {g.origen === 'apple_pay' ? 'Apple Pay' : g.origen === 'csv' ? 'CSV' : 'Manual'}
                 </td>
-                <td className={`num border-b border-borde px-2.5 py-2 text-right font-semibold ${esIngreso ? 'text-verde' : ''}`}>
+                <td className={`num border-b border-linea px-2.5 py-2 text-right font-semibold ${esIngreso ? 'text-verde' : ''}`}>
                   {esIngreso ? '+' : '−'}{formatearImporte(g.importe)}
                 </td>
               </tr>

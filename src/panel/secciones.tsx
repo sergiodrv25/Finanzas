@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Categoria, Gasto } from '../types'
 import { categoriaPorId, esApuesta } from '../lib/categorias'
 import { formatearImporte, nombreMes } from '../lib/formato'
@@ -12,17 +13,14 @@ const nf = new Intl.NumberFormat('es-ES')
 // KPIs
 // ---------------------------------------------------------------------------
 
-function Sparkline({ valores, colorFinal }: { valores: number[]; colorFinal: string }) {
-  if (valores.length < 2) return null
-  const max = Math.max(...valores, 1)
-  const paso = 68 / (valores.length - 1)
-  const puntos = valores.map((v, i) => `${(i * paso).toFixed(1)},${(22 - (v / max) * 16).toFixed(1)}`)
-  const [ux, uy] = puntos[puntos.length - 1].split(',')
+/** Cabecera de sección del "libro de cuentas": título a la izquierda,
+ *  resumen pequeño a la derecha, regla inferior. */
+export function CabSeccion({ titulo, resumen, extra }: { titulo: string; resumen?: string; extra?: ReactNode }) {
   return (
-    <svg width="72" height="26" viewBox="0 0 72 26" aria-hidden="true" className="absolute right-4 bottom-3.5">
-      <polyline points={puntos.join(' ')} fill="none" stroke="#4a4a52" strokeWidth="2" strokeLinecap="round" />
-      <circle cx={ux} cy={uy} r="3" fill={colorFinal} stroke="var(--color-superficie)" strokeWidth="2" />
-    </svg>
+    <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-tinta-3/70 pt-7 pb-2">
+      <h2 className="flex items-center gap-2 text-[13px] font-semibold">{titulo}{extra}</h2>
+      {resumen && <p className="num text-[11.5px] text-tinta-3">{resumen}</p>}
+    </div>
   )
 }
 
@@ -42,13 +40,14 @@ interface KpisProps {
   periodo: Gasto[]
   previo: Gasto[] | null // período anterior equivalente (null = sin comparación)
   etiquetaComparacion: string
-  serie: MesSerie[] // últimos 12 meses, para las minitendencias
+  enJuego: number // importe de apuestas pendientes de resolver
+  numEnJuego: number
   pendienteCobro: number // total de deudas pendientes ("me deben")
   numPendientes: number
   onVerDeudas: () => void
 }
 
-export function Kpis({ periodo, previo, etiquetaComparacion, serie, pendienteCobro, numPendientes, onVerDeudas }: KpisProps) {
+export function Kpis({ periodo, previo, etiquetaComparacion, enJuego, numEnJuego, pendienteCobro, numPendientes, onVerDeudas }: KpisProps) {
   const gastos = totalGastos(periodo) // sin apuestas
   const ingresos = totalIngresos(periodo) // sin apuestas (y sin nóminas: fuera del panel)
   const apuestas = resumenApuestas(periodo)
@@ -56,72 +55,52 @@ export function Kpis({ periodo, previo, etiquetaComparacion, serie, pendienteCob
   const balance = ingresos - gastos + apuestas.neto
 
   const gastosPrev = previo ? totalGastos(previo) : null
-  const ingresosPrev = previo ? totalIngresos(previo) : null
   const pct = (actual: number, prev: number | null) =>
     prev === null || prev === 0 ? null : ((actual - prev) / prev) * 100
+  const retorno = apuestas.apostado > 0 ? (apuestas.ganado / apuestas.apostado) * 100 : null
 
-  const hayApuestas = apuestas.apostado > 0 || apuestas.ganado > 0
+  const celda = 'border-l border-linea px-5 py-4 first:border-l-0 first:pl-0'
+  const cifra = 'num mt-1 text-[26px] font-semibold tracking-[-.03em]'
+  const mini = 'num mt-0.5 text-[11px] text-tinta-3'
 
   return (
-    <>
-    <div className={`grid grid-cols-2 gap-3 xl:grid-cols-4 ${hayApuestas ? 'mb-2' : 'mb-3'}`}>
-      <div className="relative rounded-2xl border border-borde bg-superficie px-4.5 py-4">
-        <p className="text-[12.5px] text-tinta-2">Gastos del período <span className="text-tinta-3">· sin apuestas</span></p>
-        <p className="num mt-0.5 text-[27px] font-semibold tracking-tight">{formatearImporte(gastos)}</p>
-        <p className="mt-0.5 text-xs text-tinta-3">
-          <Delta pct={pct(gastos, gastosPrev)} malSiSube={true} /> {etiquetaComparacion}
+    <div className="grid grid-cols-5 border-b border-linea">
+      <div className={celda}>
+        <p className="micro">Gastos</p>
+        <p className={cifra}>{formatearImporte(gastos)}</p>
+        <p className={mini}>
+          {etiquetaComparacion
+            ? <><Delta pct={pct(gastos, gastosPrev)} malSiSube={true} /> {etiquetaComparacion}</>
+            : 'sin apuestas'}
         </p>
-        <Sparkline valores={serie.map((m) => m.gastos)} colorFinal={SERIE_GASTOS} />
       </div>
-      <div className="relative rounded-2xl border border-borde bg-superficie px-4.5 py-4">
-        <p className="text-[12.5px] text-tinta-2">Ingresos del período</p>
-        <p className="num mt-0.5 text-[27px] font-semibold tracking-tight">{formatearImporte(ingresos)}</p>
-        <p className="mt-0.5 text-xs text-tinta-3">
-          <Delta pct={pct(ingresos, ingresosPrev)} malSiSube={false} /> {etiquetaComparacion}
-        </p>
-        <Sparkline valores={serie.map((m) => m.ingresos)} colorFinal={SERIE_INGRESOS} />
-      </div>
-      <div className="rounded-2xl border border-borde bg-superficie px-4.5 py-4">
-        <p className="text-[12.5px] text-tinta-2">Balance</p>
-        <p className={`num mt-0.5 text-[27px] font-semibold tracking-tight ${balance >= 0 ? 'text-verde' : 'text-rojo'}`}>
+      <div className={celda}>
+        <p className="micro">Balance</p>
+        <p className={`${cifra} ${balance >= 0 ? 'text-verde' : 'text-rojo'}`}>
           {balance >= 0 ? '+' : '−'}{formatearImporte(Math.abs(balance))}
         </p>
-        <p className="mt-0.5 text-xs text-tinta-3">
-          {hayApuestas ? 'ingresos − gastos ± apuestas' : 'ingresos − gastos'}
-        </p>
+        <p className={mini}>sin nóminas</p>
       </div>
-      <button
-        type="button"
-        onClick={onVerDeudas}
-        className="rounded-2xl border border-borde bg-superficie px-4.5 py-4 text-left hover:bg-superficie-2/40"
-        title="Ir a la sección Me deben"
-      >
-        <p className="text-[12.5px] text-tinta-2">Me deben</p>
-        <p className={`num mt-0.5 text-[27px] font-semibold tracking-tight ${pendienteCobro > 0 ? 'text-ambar' : ''}`}>
-          {formatearImporte(pendienteCobro)}
+      <div className={celda}>
+        <p className="micro">Neto apuestas</p>
+        <p className={`${cifra} ${apuestas.neto > 0 ? 'text-verde' : apuestas.neto < 0 ? 'text-rojo' : ''}`}>
+          {apuestas.neto >= 0 ? '+' : '−'}{formatearImporte(Math.abs(apuestas.neto))}
         </p>
-        <p className="mt-0.5 text-xs text-tinta-3">
-          {numPendientes === 0 ? 'nada pendiente de cobro' : `${numPendientes} ${numPendientes === 1 ? 'deuda pendiente' : 'deudas pendientes'} · ver detalle`}
+        <p className={mini}>{retorno === null ? 'sin apuestas en el período' : `retorno ${Math.round(retorno)} %`}</p>
+      </div>
+      <div className={celda}>
+        <p className="micro">En juego</p>
+        <p className={cifra}>{formatearImporte(enJuego)}</p>
+        <p className={mini}>{numEnJuego === 0 ? 'nada pendiente' : `${numEnJuego} ${numEnJuego === 1 ? 'pendiente' : 'pendientes'}`}</p>
+      </div>
+      <button type="button" onClick={onVerDeudas} className={`${celda} text-left`} title="Ir a la sección Me deben">
+        <p className="micro">Me deben</p>
+        <p className={`${cifra} ${pendienteCobro > 0 ? 'text-ambar' : ''}`}>{formatearImporte(pendienteCobro)}</p>
+        <p className={mini}>
+          {numPendientes === 0 ? 'nada pendiente de cobro' : `${numPendientes} ${numPendientes === 1 ? 'pendiente' : 'pendientes'} · ver detalle`}
         </p>
       </button>
     </div>
-    {hayApuestas && (
-      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-borde bg-superficie px-4.5 py-2.5 text-[12.5px]">
-        <span className="flex items-center gap-1.5 font-semibold">
-          <Icono id="dado" tam={14} className="text-tinta-3" /> Apuestas del período
-        </span>
-        <span className="text-tinta-2">Apostado <b className="num text-tinta">{formatearImporte(apuestas.apostado)}</b></span>
-        <span className="text-tinta-2">Ganado <b className="num text-tinta">{formatearImporte(apuestas.ganado)}</b></span>
-        <span className="text-tinta-2">
-          Neto{' '}
-          <b className={`num ${apuestas.neto > 0 ? 'text-verde' : apuestas.neto < 0 ? 'text-rojo' : 'text-tinta'}`}>
-            {apuestas.neto >= 0 ? '+' : '−'}{formatearImporte(Math.abs(apuestas.neto))}
-          </b>
-        </span>
-        <span className="ml-auto text-[11.5px] text-tinta-3">incluido en el balance, fuera de gastos e ingresos</span>
-      </div>
-    )}
-    </>
   )
 }
 
@@ -136,10 +115,9 @@ export function Evolucion({ serie }: { serie: MesSerie[] }) {
   const ticks = [1, 0.75, 0.5, 0.25, 0].map((f) => techo * f)
 
   return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5">
-      <h2 className="text-sm font-semibold">Evolución mensual</h2>
-      <p className="mb-3 text-xs text-tinta-3">Ingresos frente a gastos · apuestas aparte</p>
-      <div className="mb-2.5 flex gap-4 text-xs text-tinta-2">
+    <div>
+      <CabSeccion titulo="Evolución mensual" resumen="ingresos frente a gastos · apuestas aparte" />
+      <div className="mt-3 mb-2.5 flex gap-4 text-xs text-tinta-2">
         <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] align-[-1px]" style={{ background: SERIE_INGRESOS }} />Ingresos</span>
         <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] align-[-1px]" style={{ background: SERIE_GASTOS }} />Gastos</span>
       </div>
@@ -221,11 +199,12 @@ export function GastoPorCategoria({ periodo, previo, categorias }: CatProps) {
   const maximo = filas[0]?.total ?? 0
 
   return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5">
-      <h2 className="text-sm font-semibold">Gasto por categoría</h2>
-      <p className="mb-3 text-xs text-tinta-3">
-        {anterior ? 'Variación frente al período anterior' : 'Total del período'} · apuestas aparte
-      </p>
+    <div>
+      <CabSeccion
+        titulo="Gasto por categoría"
+        resumen={`${anterior ? 'variación vs período anterior' : 'total del período'} · apuestas aparte`}
+      />
+      <div className="h-1.5" />
       {filas.length === 0 && <p className="py-6 text-center text-sm text-tinta-3">Sin gastos en el período.</p>}
       {filas.map(({ categoria, total }) => {
         const prev = anterior?.get(categoria.id) ?? null
@@ -241,9 +220,9 @@ export function GastoPorCategoria({ periodo, previo, categorias }: CatProps) {
               <Icono id={ICONO_CAT[categoria.id] ?? 'caja'} tam={15} className="text-tinta-3" />
               {categoria.nombre}
             </div>
-            <div className="h-3.5 overflow-hidden rounded-md bg-superficie-2">
+            <div className="h-[3px] overflow-hidden rounded-sm bg-superficie-2">
               <div
-                className="h-full rounded"
+                className="h-full rounded-sm"
                 style={{ width: `${maximo > 0 ? Math.max((total / maximo) * 100, 3) : 0}%`, background: colorCategoria(categoria.id, categoria.color) }}
               />
             </div>
@@ -279,10 +258,9 @@ export function Calendario({ mes, movs }: { mes: string; movs: Gasto[] }) {
   const max = Math.max(...porDia, 1)
 
   return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5">
-      <h2 className="text-sm font-semibold">Calendario de gasto</h2>
-      <p className="mb-3 text-xs text-tinta-3">Cuánto gastaste cada día de {nombreMes(mes).toLowerCase()}</p>
-      <div className="grid grid-cols-7 gap-1">
+    <div>
+      <CabSeccion titulo="Calendario de gasto" resumen={`cuánto gastaste cada día de ${nombreMes(mes).toLowerCase()}`} />
+      <div className="mt-3 grid grid-cols-7 gap-1">
         {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => (
           <div key={d} className="pb-0.5 text-center text-[10px] text-tinta-3">{d}</div>
         ))}

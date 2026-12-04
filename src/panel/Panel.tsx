@@ -152,7 +152,6 @@ export default function Panel() {
     () => Array.from({ length: 12 }, (_, i) => sumarMeses(mesActual(), i - 11)),
     [],
   )
-  const serie12 = useMemo(() => serieMensual(movs, meses12), [movs, meses12])
 
   const apuestasPeriodo = useMemo(
     () =>
@@ -176,6 +175,9 @@ export default function Panel() {
     const [a, m] = mesActual().split('-').map(Number)
     return new Date(a, m, 0).getDate() - Number(hoyISO().slice(8, 10))
   }, [])
+
+  const pendientesCobro = deudas.filter((d) => d.estado === 'pendiente')
+  const apuestasEnJuego = apuestasReg.filter((a) => a.estado === 'pendiente')
 
   async function guardarPpto(lista: Presupuesto[]) {
     await guardarPresupuestos(lista)
@@ -211,7 +213,7 @@ export default function Panel() {
   }
 
   // Las acciones de apuestas crean/borran también movimientos, así que
-  // se recarga todo para que KPIs y gráficas queden al día.
+  // se recarga todo para que cifras y gráficas queden al día.
   async function nuevaApuesta(a: { fecha: string; evento: string; casa?: string | null; cuota?: number | null; importe: number }) {
     await crearApuesta(a)
     await recargar()
@@ -237,77 +239,44 @@ export default function Panel() {
     : preset === '6m' ? 'Últimos 6 meses'
     : `Año ${mesActual().slice(0, 4)}`
 
+  const navCls = 'text-tinta-3 hover:text-tinta'
+
   return (
-    <div className="grid min-h-dvh grid-cols-[220px_1fr]">
-      {/* ------------------------------------------------ Sidebar */}
-      <aside className="sticky top-0 flex h-dvh flex-col gap-1 border-r border-borde px-3 py-5">
-        <div className="flex items-center gap-2.5 px-2.5 pb-4">
-          <div className="grid h-8 w-8 place-items-center rounded-[9px] bg-acento text-white">
-            <Icono id="cartera" tam={17} />
-          </div>
-          <div className="leading-tight">
-            <b className="text-[16px] tracking-tight">Finanzas</b>
-            <span className="block text-[11.5px] text-tinta-3">Panel de administración</span>
-          </div>
-        </div>
-        <nav className="flex flex-col gap-0.5 text-sm font-medium">
-          <a href="/panel" className="flex items-center gap-2.5 rounded-[10px] bg-superficie-2 px-2.5 py-2 text-tinta">
-            <Icono id="panel" className="text-acento" /> Resumen
-          </a>
-          <button type="button" onClick={() => irA('movimientos')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
-            <Icono id="recibo" className="text-tinta-3" /> Movimientos
+    <main className="mx-auto min-h-dvh max-w-[1180px] px-7 pt-7 pb-14">
+      {/* ------------------------------------------------ Cabecera */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b-2 border-tinta pb-3">
+        <h1 className="text-[22px] font-semibold tracking-tight">Finanzas · {nombreMes(mesActual())}</h1>
+        <nav className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] font-medium">
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="font-semibold text-tinta">
+            Resumen
           </button>
-          <button type="button" onClick={() => irA('presupuestos')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
-            <Icono id="diana" className="text-tinta-3" /> Presupuestos
-          </button>
-          <button type="button" onClick={() => irA('apuestas')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
-            <Icono id="dado" className="text-tinta-3" /> Apuestas
-          </button>
-          <button type="button" onClick={() => irA('deudas')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
-            <Icono id="monedas" className="text-tinta-3" /> Me deben
-          </button>
-          <span className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-tinta-3">
-            <Icono id="tendencia" /> Inversiones
-            <span className="ml-auto rounded-full border border-borde px-1.5 py-px text-[10px]">pronto</span>
-          </span>
-          <span className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-tinta-3">
-            <Icono id="varita" /> Reglas
-            <span className="ml-auto rounded-full border border-borde px-1.5 py-px text-[10px]">pronto</span>
-          </span>
+          <button type="button" onClick={() => irA('apuestas')} className={navCls}>Apuestas</button>
+          <button type="button" onClick={() => irA('deudas')} className={navCls}>Me deben</button>
+          <button type="button" onClick={() => irA('movimientos')} className={navCls}>Movimientos</button>
+          <button type="button" onClick={() => irA('presupuestos')} className={navCls}>Presupuestos</button>
         </nav>
-        <div className="mt-auto border-t border-borde px-2.5 pt-3 text-xs text-tinta-3">
-          <a href="/" className="mb-1 flex items-center gap-1.5 text-tinta-2 hover:text-tinta">
-            <Icono id="movil" tam={13} /> Abrir la app móvil
-          </a>
-          {modoLocal ? 'Modo local (sin Supabase)' : 'Sincronizado con la PWA'}
-        </div>
-      </aside>
+      </div>
 
-      {/* ------------------------------------------------ Contenido */}
-      <main className="max-w-[1240px] px-7 pt-6 pb-16">
-        <h1 className="text-xl font-semibold tracking-tight">Resumen</h1>
-        <p className="mb-4 text-[13px] text-tinta-3">{etiquetaPeriodo}</p>
-
-        {/* Filtros globales */}
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div className="flex overflow-hidden rounded-[10px] border border-borde">
-            {PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPreset(p.id)}
-                className={`border-r border-borde px-3.5 py-1.5 !text-[13px] last:border-r-0 ${
-                  preset === p.id ? 'bg-superficie-2 font-semibold text-tinta' : 'text-tinta-2 hover:bg-superficie'
-                }`}
-              >
-                {p.etiqueta}
-              </button>
-            ))}
-          </div>
+      {/* ------------------------------------------------ Filtros */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 py-2.5">
+        {PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => setPreset(p.id)}
+            className={`rounded-lg px-2.5 py-1 !text-[12.5px] ${
+              preset === p.id ? 'bg-superficie-2 font-semibold text-tinta' : 'text-tinta-3 hover:text-tinta'
+            }`}
+          >
+            {p.etiqueta}
+          </button>
+        ))}
+        <span className="ml-2 text-[12px] text-tinta-3">{etiquetaPeriodo}</span>
+        <div className="ml-auto flex gap-2">
           <select
             value={tipoFiltro}
             onChange={(e) => setTipoFiltro(e.target.value as typeof tipoFiltro)}
-            className="rounded-[10px] border border-borde bg-superficie px-2.5 py-1.5 !text-[13px] text-tinta-2 outline-none"
+            className="rounded-lg border border-borde bg-superficie px-2 py-1 !text-[12px] text-tinta-2 outline-none"
           >
             <option value="todos">Tipo: todos</option>
             <option value="gasto">Solo gastos</option>
@@ -316,7 +285,7 @@ export default function Panel() {
           <select
             value={origenFiltro}
             onChange={(e) => setOrigenFiltro(e.target.value as typeof origenFiltro)}
-            className="rounded-[10px] border border-borde bg-superficie px-2.5 py-1.5 !text-[13px] text-tinta-2 outline-none"
+            className="rounded-lg border border-borde bg-superficie px-2 py-1 !text-[12px] text-tinta-2 outline-none"
           >
             <option value="todos">Origen: todos</option>
             <option value="apple_pay">Apple Pay</option>
@@ -324,70 +293,77 @@ export default function Panel() {
             <option value="csv">CSV</option>
           </select>
         </div>
+      </div>
 
-        {error && (
-          <p className="mb-4 rounded-xl border border-red-900 bg-red-950/40 px-4 py-2.5 text-sm text-red-300">{error}</p>
-        )}
+      {error && (
+        <p className="mb-4 rounded-xl border border-red-900 bg-red-950/40 px-4 py-2.5 text-sm text-red-300">{error}</p>
+      )}
 
-        {cargando ? (
-          <p className="py-16 text-center text-tinta-3">Cargando…</p>
-        ) : (
-          <>
-            <Kpis
-              periodo={periodo}
-              previo={previo}
-              etiquetaComparacion={preset === 'mes' ? 'vs mes anterior' : ''}
-              serie={serie12}
-              pendienteCobro={deudas.filter((d) => d.estado === 'pendiente').reduce((s, d) => s + d.importe, 0)}
-              numPendientes={deudas.filter((d) => d.estado === 'pendiente').length}
-              onVerDeudas={() => irA('deudas')}
+      {cargando ? (
+        <p className="py-16 text-center text-tinta-3">Cargando…</p>
+      ) : (
+        <>
+          <Kpis
+            periodo={periodo}
+            previo={previo}
+            etiquetaComparacion={preset === 'mes' ? 'vs mes anterior' : ''}
+            enJuego={apuestasEnJuego.reduce((s, a) => s + a.importe, 0)}
+            numEnJuego={apuestasEnJuego.length}
+            pendienteCobro={pendientesCobro.reduce((s, d) => s + d.importe, 0)}
+            numPendientes={pendientesCobro.length}
+            onVerDeudas={() => irA('deudas')}
+          />
+
+          <Apuestas
+            periodo={apuestasPeriodo}
+            movs12m={movs}
+            meses12={meses12}
+            etiquetaPeriodo={etiquetaPeriodo}
+            registro={apuestasReg}
+            registroDisponible={apuestasDisponibles}
+            onCrear={nuevaApuesta}
+            onResolver={resolver}
+            onEliminar={quitarApuesta}
+          />
+
+          <Deudas
+            deudas={deudas}
+            recurrentes={recurrentes}
+            disponible={deudasDisponibles}
+            onCobrar={cobrar}
+            onEliminar={quitarDeuda}
+            onCrear={nuevaDeuda}
+            onCrearRecurrente={nuevaRecurrente}
+            onEliminarRecurrente={quitarRecurrente}
+          />
+
+          <div className="grid gap-x-12 xl:grid-cols-[3fr_2fr]">
+            <GastoPorCategoria periodo={periodo} previo={previo} categorias={categorias} />
+            <Calendario mes={mesActual()} movs={movs} />
+          </div>
+
+          <Evolucion serie={serie} />
+
+          <div id="presupuestos">
+            <Presupuestos
+              categorias={categorias}
+              presupuestos={presupuestos}
+              gastoMes={gastoMesActualPorCat}
+              diasRestantes={diasRestantes}
+              onGuardar={guardarPpto}
             />
+          </div>
 
-            <div className="mb-3 grid gap-3 xl:grid-cols-[3fr_2fr]">
-              <Evolucion serie={serie} />
-              <GastoPorCategoria periodo={periodo} previo={previo} categorias={categorias} />
-            </div>
+          <TablaMovimientos movs={periodo} categorias={categorias} />
 
-            <div className="mb-3 grid gap-3 xl:grid-cols-2">
-              <Calendario mes={mesActual()} movs={movs} />
-              <div id="presupuestos">
-                <Presupuestos
-                  categorias={categorias}
-                  presupuestos={presupuestos}
-                  gastoMes={gastoMesActualPorCat}
-                  diasRestantes={diasRestantes}
-                  onGuardar={guardarPpto}
-                />
-              </div>
-            </div>
-
-            <Apuestas
-              periodo={apuestasPeriodo}
-              movs12m={movs}
-              meses12={meses12}
-              etiquetaPeriodo={etiquetaPeriodo}
-              registro={apuestasReg}
-              registroDisponible={apuestasDisponibles}
-              onCrear={nuevaApuesta}
-              onResolver={resolver}
-              onEliminar={quitarApuesta}
-            />
-
-            <TablaMovimientos movs={periodo} categorias={categorias} />
-
-            <Deudas
-              deudas={deudas}
-              recurrentes={recurrentes}
-              disponible={deudasDisponibles}
-              onCobrar={cobrar}
-              onEliminar={quitarDeuda}
-              onCrear={nuevaDeuda}
-              onCrearRecurrente={nuevaRecurrente}
-              onEliminarRecurrente={quitarRecurrente}
-            />
-          </>
-        )}
-      </main>
-    </div>
+          <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-linea pt-3 text-xs text-tinta-3">
+            <a href="/" className="flex items-center gap-1.5 text-tinta-2 hover:text-tinta">
+              <Icono id="movil" tam={13} /> Abrir la app móvil
+            </a>
+            <span>{modoLocal ? 'Modo local (sin Supabase)' : 'Sincronizado con la PWA'}</span>
+          </footer>
+        </>
+      )}
+    </main>
   )
 }
