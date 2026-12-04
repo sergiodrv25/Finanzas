@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import type { Apuesta, Gasto } from '../types'
 import { esApuesta } from '../lib/categorias'
-import { formatearImporte, hoyISO, nombreMes } from '../lib/formato'
+import { formatearImporte, hoyISO, mesActual, nombreMes } from '../lib/formato'
 import { CabSeccion } from './secciones'
 import { Tooltip, useTooltip } from './utiles'
 
 const VERDE = 'var(--color-verde)'
 const ROJO = 'var(--color-rojo)'
+
+/** Casas de apuestas de Sergio, en orden de uso (pedido 04-12). */
+const CASAS = ['Winamax', 'Bet365', 'Betfair', 'Spedy']
 
 function fechaCorta(iso: string): string {
   const [, m, d] = iso.split('-')
@@ -14,18 +17,22 @@ function fechaCorta(iso: string): string {
   return `${Number(d)} ${meses[Number(m) - 1]}`
 }
 
+/** Último día de un mes 'YYYY-MM', como fecha ISO. */
+function finDeMes(mes: string): string {
+  const [a, m] = mes.split('-').map(Number)
+  return `${mes}-${String(new Date(a, m, 0).getDate()).padStart(2, '0')}`
+}
+
 const TH = 'border-b border-linea px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[.07em] text-tinta-3 uppercase'
 const TD = 'border-b border-linea px-2.5 py-[7px]'
 const IN = 'bg-superficie px-3 py-2 !text-[13px] text-tinta outline-none placeholder:text-tinta-3 border-r border-borde focus:bg-superficie-2'
+const IN_FECHA = 'num rounded-lg border border-borde bg-superficie px-2 py-1 !text-[12.5px] text-tinta outline-none focus:border-acento'
 
 interface Props {
-  /** Movimientos de apuestas del período seleccionado (ya filtrados). */
-  periodo: Gasto[]
-  /** Todos los movimientos de los últimos 12 meses (para evolución y acumulado). */
+  /** Todos los movimientos de los últimos 12 meses (las apuestas se filtran aquí). */
   movs12m: Gasto[]
   /** Claves 'YYYY-MM' de los últimos 12 meses, en orden. */
   meses12: string[]
-  etiquetaPeriodo: string
   /** Registro completo de apuestas (tabla `apuestas`). */
   registro: Apuesta[]
   /** false = falta la migración en Supabase */
@@ -36,10 +43,8 @@ interface Props {
 }
 
 export function Apuestas({
-  periodo,
   movs12m,
   meses12,
-  etiquetaPeriodo,
   registro,
   registroDisponible,
   onCrear,
@@ -60,6 +65,12 @@ export function Apuestas({
   const [ganandoId, setGanandoId] = useState<string | null>(null)
   const [gananciaTxt, setGananciaTxt] = useState('')
 
+  // ------------------------------------------------ Filtro de fechas propio
+  // Por defecto, el mes actual entero. Un solo día: desde = hasta.
+  const [desde, setDesde] = useState(`${mesActual()}-01`)
+  const [hasta, setHasta] = useState(finDeMes(mesActual()))
+  const [ini, fin] = desde <= hasta ? [desde, hasta] : [hasta, desde]
+
   const importeNum = Number(importe.replace(',', '.'))
   const cuotaNum = cuota.trim() === '' ? null : Number(cuota.replace(',', '.'))
   const formValido =
@@ -67,11 +78,6 @@ export function Apuestas({
     isFinite(importeNum) &&
     importeNum > 0 &&
     (cuotaNum === null || (isFinite(cuotaNum) && cuotaNum >= 1))
-
-  const casasConocidas = useMemo(
-    () => [...new Set(registro.map((a) => a.casa?.trim()).filter((c): c is string => !!c))],
-    [registro],
-  )
 
   async function ejecutar(clave: string, accion: () => Promise<void>) {
     if (ocupado) return
@@ -112,11 +118,18 @@ export function Apuestas({
     })
   }
 
-  // ------------------------------------------------ Cifras del período
-  const apostado = periodo.filter((g) => g.tipo !== 'ingreso').reduce((s, g) => s + g.importe, 0)
-  const ganado = periodo.filter((g) => g.tipo === 'ingreso').reduce((s, g) => s + g.importe, 0)
-
+  // ------------------------------------------------ Cifras del rango elegido
   const apuestas12m = useMemo(() => movs12m.filter((g) => esApuesta(g.categoria_id)), [movs12m])
+
+  // Balance de dinero real del rango: cobros − apostado (incluye también las
+  // apuestas del atajo, que no están en el registro).
+  const movsRango = useMemo(
+    () => apuestas12m.filter((g) => g.fecha >= ini && g.fecha <= fin),
+    [apuestas12m, ini, fin],
+  )
+  const apostado = movsRango.filter((g) => g.tipo !== 'ingreso').reduce((s, g) => s + g.importe, 0)
+  const ganado = movsRango.filter((g) => g.tipo === 'ingreso').reduce((s, g) => s + g.importe, 0)
+  const balance = ganado - apostado
 
   const netoPorMes = useMemo(() => {
     const mapa = new Map<string, number>(meses12.map((m) => [m, 0]))
@@ -131,15 +144,22 @@ export function Apuestas({
   const acumulado12m = netoPorMes.reduce((s, m) => s + m.neto, 0)
   const maxAbs = Math.max(...netoPorMes.map((m) => Math.abs(m.neto)), 1)
 
-  // ------------------------------------------------ Registro (pendientes primero)
-  const pendientes = registro.filter((a) => a.estado === 'pendiente')
-  const resueltas = registro.filter((a) => a.estado !== 'pendiente')
+  // ------------------------------------------------ Registro del rango (pendientes primero)
+  const registroRango = registro.filter((a) => a.fecha >= ini && a.fecha <= fin)
+  const pendientes = registroRango.filter((a) => a.estado === 'pendiente')
+  const resueltas = registroRango.filter((a) => a.estado !== 'pendiente')
   const ganadas = resueltas.filter((a) => a.estado === 'ganada').length
   const acierto = resueltas.length > 0 ? Math.round((ganadas / resueltas.length) * 100) : null
 
   const signo = (v: number) => (v >= 0 ? '+' : '−')
 
+  const etiquetaRango =
+    ini === `${mesActual()}-01` && fin === finDeMes(mesActual()) ? nombreMes(mesActual()).toLowerCase()
+    : ini === fin ? fechaCorta(ini)
+    : `${fechaCorta(ini)} — ${fechaCorta(fin)}`
+
   const resumen = [
+    etiquetaRango,
     `apostado ${formatearImporte(apostado)}`,
     `ganado ${formatearImporte(ganado)}`,
     acierto === null ? null : `acierto ${acierto} %`,
@@ -164,6 +184,14 @@ export function Apuestas({
           {netoAp === null ? '—' : `${signo(netoAp)}${formatearImporte(Math.abs(netoAp))}`}
         </td>
         <td className={`${TD} text-right whitespace-nowrap`}>
+          {a.estado !== 'pendiente' && (
+            <button type="button" disabled={ocupado !== null}
+              onClick={() => void ejecutar('del' + a.id, () => onEliminar(a))}
+              className="px-1 text-xs text-tinta-3 hover:text-rojo"
+              title="Eliminar la apuesta y sus movimientos" aria-label={`Eliminar apuesta ${a.evento}`}>
+              {ocupado === 'del' + a.id ? '…' : '✕'}
+            </button>
+          )}
           {a.estado === 'pendiente' && (
             ganandoId === a.id ? (
               <span className="inline-flex items-center gap-1.5">
@@ -211,7 +239,7 @@ export function Apuestas({
 
   return (
     <div id="apuestas">
-      <CabSeccion titulo="Apuestas" resumen={`${etiquetaPeriodo.toLowerCase()} · ${resumen}`} />
+      <CabSeccion titulo="Apuestas" resumen={resumen} />
 
       {/* ------------------------------- Alta rápida */}
       {registroDisponible ? (
@@ -223,11 +251,15 @@ export function Apuestas({
             className={`num w-34 flex-none ${IN}`} aria-label="Fecha de la apuesta" />
           <input placeholder="Apuesta (Madrid gana, combinada…)" value={evento} onChange={(e) => setEvento(e.target.value)}
             className={`min-w-0 flex-1 ${IN}`} />
-          <input placeholder="Casa" list="casas-apuestas" value={casa} onChange={(e) => setCasa(e.target.value)}
-            className={`w-28 flex-none ${IN}`} />
-          <datalist id="casas-apuestas">
-            {casasConocidas.map((c) => <option key={c} value={c} />)}
-          </datalist>
+          <select
+            value={casa}
+            onChange={(e) => setCasa(e.target.value)}
+            aria-label="Casa de apuestas"
+            className={`w-28 flex-none appearance-none ${IN} ${casa ? '' : 'text-tinta-3'}`}
+          >
+            <option value="">Casa</option>
+            {CASAS.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
           <input placeholder="Cuota" inputMode="decimal" value={cuota} onChange={(e) => setCuota(e.target.value)}
             className={`num w-18 flex-none ${IN}`} />
           <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
@@ -251,12 +283,42 @@ export function Apuestas({
 
       {error && <p className="mt-2 text-xs text-rojo">{error}</p>}
 
+      {/* ------------------------------- Filtro de fechas + balance */}
+      <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2">
+        <label className="flex items-center gap-1.5 text-[12px] text-tinta-3">
+          del
+          <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={IN_FECHA} />
+        </label>
+        <label className="flex items-center gap-1.5 text-[12px] text-tinta-3">
+          al
+          <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={IN_FECHA} />
+        </label>
+        <button type="button"
+          onClick={() => { setDesde(`${mesActual()}-01`); setHasta(finDeMes(mesActual())) }}
+          className="rounded-lg border border-borde px-2.5 py-1 !text-[12px] text-tinta-2 hover:bg-superficie">
+          Este mes
+        </button>
+        <button type="button"
+          onClick={() => { setDesde(hoyISO()); setHasta(hoyISO()) }}
+          className="rounded-lg border border-borde px-2.5 py-1 !text-[12px] text-tinta-2 hover:bg-superficie">
+          Hoy
+        </button>
+        <div className="ml-auto flex items-baseline gap-2.5">
+          <span className="micro">Balance · {etiquetaRango}</span>
+          <span className={`num text-[22px] font-semibold tracking-[-.03em] ${balance > 0 ? 'text-verde' : balance < 0 ? 'text-rojo' : ''}`}>
+            {signo(balance)}{formatearImporte(Math.abs(balance))}
+          </span>
+        </div>
+      </div>
+
       {/* ------------------------------- Registro */}
-      {registro.length === 0 && registroDisponible ? (
+      {registroDisponible && registro.length === 0 ? (
         <p className="py-6 text-center text-sm text-tinta-3">
           Sin apuestas en el registro. Apunta la primera con el formulario de arriba.
         </p>
-      ) : registro.length > 0 && (
+      ) : registro.length > 0 && registroRango.length === 0 ? (
+        <p className="py-6 text-center text-sm text-tinta-3">Sin apuestas registradas entre esas fechas.</p>
+      ) : registroRango.length > 0 && (
         <table className="num mt-2 w-full border-collapse text-[13px]">
           <thead>
             <tr>

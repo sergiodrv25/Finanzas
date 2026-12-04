@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Apuesta, Categoria, Deuda, DeudaRecurrente, Gasto, Presupuesto } from '../types'
-import { CATEGORIAS_DEFECTO, esApuesta } from '../lib/categorias'
+import { CATEGORIAS_DEFECTO } from '../lib/categorias'
 import { hoyISO, mesActual, nombreMes, sumarMeses } from '../lib/formato'
 import {
   cobrarDeuda,
@@ -151,14 +151,6 @@ export default function Panel() {
   const meses12 = useMemo(
     () => Array.from({ length: 12 }, (_, i) => sumarMeses(mesActual(), i - 11)),
     [],
-  )
-
-  const apuestasPeriodo = useMemo(
-    () =>
-      movs.filter(
-        (g) => esApuesta(g.categoria_id) && g.fecha >= inicio && g.fecha < fin,
-      ),
-    [movs, inicio, fin],
   )
 
   const gastoMesActualPorCat = useMemo(() => {
@@ -315,10 +307,8 @@ export default function Panel() {
           />
 
           <Apuestas
-            periodo={apuestasPeriodo}
             movs12m={movs}
             meses12={meses12}
-            etiquetaPeriodo={etiquetaPeriodo}
             registro={apuestasReg}
             registroDisponible={apuestasDisponibles}
             onCrear={nuevaApuesta}
