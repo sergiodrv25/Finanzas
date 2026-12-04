@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Categoria, Deuda, DeudaRecurrente, Gasto, Presupuesto } from '../types'
+import type { Apuesta, Categoria, Deuda, DeudaRecurrente, Gasto, Presupuesto } from '../types'
 import { CATEGORIAS_DEFECTO, esApuesta } from '../lib/categorias'
 import { hoyISO, mesActual, nombreMes, sumarMeses } from '../lib/formato'
 import {
   cobrarDeuda,
+  crearApuesta,
   crearDeuda,
   crearDeudaRecurrente,
+  eliminarApuesta,
   eliminarDeuda,
   eliminarDeudaRecurrente,
   generarDeudasRecurrentes,
   guardarPresupuestos,
+  listarApuestas,
   listarCategorias,
   listarDeudas,
   listarDeudasRecurrentes,
   listarGastosRango,
   listarPresupuestos,
+  resolverApuesta,
 } from '../lib/store'
 import { modoLocal } from '../lib/supabase'
 import Icono from './iconos'
 import { Calendario, Evolucion, GastoPorCategoria, Kpis } from './secciones'
-import { Presupuestos, Suscripciones, TablaMovimientos } from './bloques'
+import { Presupuestos, TablaMovimientos } from './bloques'
 import { Deudas } from './deudas'
 import { Apuestas } from './apuestas'
 import { serieMensual } from './utiles'
@@ -63,6 +67,8 @@ export default function Panel() {
   const [deudas, setDeudas] = useState<Deuda[]>([])
   const [recurrentes, setRecurrentes] = useState<DeudaRecurrente[]>([])
   const [deudasDisponibles, setDeudasDisponibles] = useState(true)
+  const [apuestasReg, setApuestasReg] = useState<Apuesta[]>([])
+  const [apuestasDisponibles, setApuestasDisponibles] = useState(true)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [preset, setPreset] = useState<Preset>('mes')
@@ -81,8 +87,10 @@ export default function Panel() {
         // debe cargar igualmente.
         listarPresupuestos().catch(() => [] as Presupuesto[]),
       ])
-      setMovs(g)
-      setCategorias(c)
+      // Las nóminas quedan fuera del panel (decisión 04-12): ni en cifras,
+      // ni en gráficas, ni en la tabla. Siguen en la BD y en la app móvil.
+      setMovs(g.filter((x) => x.categoria_id !== 'nomina'))
+      setCategorias(c.filter((x) => x.id !== 'nomina'))
       setPresupuestos(p)
       // Deudas: generar las recurrentes del mes y cargar; si falta la
       // migración, la sección lo indica sin tumbar el panel.
@@ -94,6 +102,13 @@ export default function Panel() {
         setDeudasDisponibles(true)
       } catch {
         setDeudasDisponibles(false)
+      }
+      // Registro de apuestas: si falta la migración, la sección lo indica.
+      try {
+        setApuestasReg(await listarApuestas())
+        setApuestasDisponibles(true)
+      } catch {
+        setApuestasDisponibles(false)
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error cargando los datos.')
@@ -195,6 +210,23 @@ export default function Panel() {
     setRecurrentes((rs) => rs.filter((r) => r.id !== id))
   }
 
+  // Las acciones de apuestas crean/borran también movimientos, así que
+  // se recarga todo para que KPIs y gráficas queden al día.
+  async function nuevaApuesta(a: { fecha: string; evento: string; casa?: string | null; cuota?: number | null; importe: number }) {
+    await crearApuesta(a)
+    await recargar()
+  }
+
+  async function resolver(a: Apuesta, resultado: 'ganada' | 'perdida', ganancia?: number) {
+    await resolverApuesta(a, resultado, ganancia)
+    await recargar()
+  }
+
+  async function quitarApuesta(a: Apuesta) {
+    await eliminarApuesta(a)
+    await recargar()
+  }
+
   function irA(id: string) {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -224,9 +256,6 @@ export default function Panel() {
           </a>
           <button type="button" onClick={() => irA('movimientos')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
             <Icono id="recibo" className="text-tinta-3" /> Movimientos
-          </button>
-          <button type="button" onClick={() => irA('suscripciones')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
-            <Icono id="repetir" className="text-tinta-3" /> Suscripciones
           </button>
           <button type="button" onClick={() => irA('presupuestos')} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-tinta-2 hover:bg-superficie">
             <Icono id="diana" className="text-tinta-3" /> Presupuestos
@@ -309,6 +338,9 @@ export default function Panel() {
               previo={previo}
               etiquetaComparacion={preset === 'mes' ? 'vs mes anterior' : ''}
               serie={serie12}
+              pendienteCobro={deudas.filter((d) => d.estado === 'pendiente').reduce((s, d) => s + d.importe, 0)}
+              numPendientes={deudas.filter((d) => d.estado === 'pendiente').length}
+              onVerDeudas={() => irA('deudas')}
             />
 
             <div className="mb-3 grid gap-3 xl:grid-cols-[3fr_2fr]">
@@ -316,11 +348,8 @@ export default function Panel() {
               <GastoPorCategoria periodo={periodo} previo={previo} categorias={categorias} />
             </div>
 
-            <div className="mb-3 grid gap-3 xl:grid-cols-3">
+            <div className="mb-3 grid gap-3 xl:grid-cols-2">
               <Calendario mes={mesActual()} movs={movs} />
-              <div id="suscripciones">
-                <Suscripciones movs12m={movs} />
-              </div>
               <div id="presupuestos">
                 <Presupuestos
                   categorias={categorias}
@@ -337,6 +366,11 @@ export default function Panel() {
               movs12m={movs}
               meses12={meses12}
               etiquetaPeriodo={etiquetaPeriodo}
+              registro={apuestasReg}
+              registroDisponible={apuestasDisponibles}
+              onCrear={nuevaApuesta}
+              onResolver={resolver}
+              onEliminar={quitarApuesta}
             />
 
             <TablaMovimientos movs={periodo} categorias={categorias} />

@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquetas · rediseño del panel</title>
+<style>
+  :root{
+    --fondo:#0a0a0f; --superficie:#101016; --superficie2:#17171f;
+    --borde:#23232d; --linea:rgba(255,255,255,.06);
+    --tinta:#f4f4f6; --tinta2:#a3a3b0; --tinta3:#6b6b78;
+    --acento:#3987e5; --verde:#34d399; --rojo:#f87171; --ambar:#fbbf24;
+    --ingresos:#1da186; --gastos:#7d7cec;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{color-scheme:dark}
+  body{background:var(--fondo);color:var(--tinta);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  .num{font-variant-numeric:tabular-nums}
+  .micro{font-size:11px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--tinta3)}
+
+  /* ------- selector de maquetas ------- */
+  .selector{position:sticky;top:0;z-index:10;display:flex;gap:8px;align-items:center;padding:12px 24px;background:rgba(10,10,15,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--borde)}
+  .selector b{font-size:13px;margin-right:8px}
+  .selector button{font:600 13px system-ui;color:var(--tinta2);background:var(--superficie);border:1px solid var(--borde);border-radius:10px;padding:7px 14px;cursor:pointer}
+  .selector button.activo{color:var(--tinta);background:var(--superficie2);border-color:var(--acento)}
+  .nota{max-width:1480px;margin:0 auto;padding:14px 24px 0;color:var(--tinta2);font-size:13px}
+  .nota b{color:var(--tinta)}
+  .maqueta{display:none}
+  .maqueta.visible{display:block}
+  .lienzo{max-width:1480px;margin:12px auto 48px;border:1px solid var(--borde);border-radius:14px;overflow:hidden;background:var(--fondo)}
+
+  /* ======================= OPCIÓN A · Hairlines ======================= */
+  .a{display:grid;grid-template-columns:190px 1fr}
+  .a aside{border-right:1px solid var(--linea);padding:22px 0}
+  .a aside .logo{padding:0 20px 18px;font-weight:600;font-size:15px;letter-spacing:-.01em}
+  .a aside .logo span{display:block;font-weight:400;font-size:11px;color:var(--tinta3)}
+  .a nav a{display:block;padding:8px 20px;color:var(--tinta3);text-decoration:none;font-size:13px}
+  .a nav a.on{color:var(--tinta);border-left:2px solid var(--acento);padding-left:18px}
+  .a main{padding:26px 34px 40px}
+  .a h1{font-size:19px;letter-spacing:-.02em;font-weight:600}
+  .a .sub{font-size:12.5px;color:var(--tinta3);margin:2px 0 18px}
+  .a .filtros{display:flex;gap:14px;font-size:12.5px;color:var(--tinta3);border-bottom:1px solid var(--linea);padding-bottom:12px}
+  .a .filtros b{color:var(--tinta);font-weight:600}
+  /* banda de métricas doble, como la app móvil */
+  .banda{border-top:1px solid var(--linea);border-bottom:1px solid var(--linea);margin-top:14px}
+  .banda .fila{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 0}
+  .banda .fila+.fila{border-top:1px solid var(--linea)}
+  .banda .cifra{font-size:24px;font-weight:600;letter-spacing:-.03em;margin-top:3px}
+  .banda .mini{font-size:11px;color:var(--tinta3);margin-top:2px}
+  .a .balance{padding:26px 0 8px}
+  .a .balance .grande{font-size:44px;font-weight:650;letter-spacing:-.035em;line-height:1.05}
+  .a section{border-top:1px solid var(--linea);padding:20px 0}
+  .a section h2{display:flex;align-items:baseline;gap:10px;font-size:13px;font-weight:600;margin-bottom:12px}
+  .a section h2 .micro{font-weight:500}
+  .filaReg{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--linea);font-size:13px}
+  .filaReg:last-child{border-bottom:0}
+  .filaReg .fecha{color:var(--tinta3);width:44px;flex:none;font-size:12px}
+  .filaReg .q{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filaReg .q i{font-style:normal;color:var(--tinta3)}
+  .filaReg .cuota{font-size:11px;color:var(--tinta2);border:1px solid var(--borde);border-radius:99px;padding:1px 7px}
+  .btnmin{font:600 12px system-ui;border:1px solid var(--borde);background:none;border-radius:8px;padding:4px 10px;cursor:pointer}
+  .btnmin.v{color:var(--verde)} .btnmin.r{color:var(--rojo)} .btnmin.x{color:var(--tinta3);border:0}
+  .btnacc{font:600 12px system-ui;background:var(--acento);color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}
+  .inA{font:13px system-ui;background:none;border:0;border-bottom:1px solid var(--linea);color:var(--tinta);padding:7px 2px;outline:none}
+  .inA::placeholder{color:var(--tinta3)}
+  .formA{display:flex;gap:16px;align-items:center;padding:4px 0 14px}
+  .a .dosCol{display:grid;grid-template-columns:3fr 2fr;gap:40px}
+  .barrasNeto{display:flex;align-items:stretch;gap:4px;height:92px;position:relative;margin-top:8px}
+  .barrasNeto::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--linea)}
+  .barrasNeto .m{flex:1;position:relative}
+  .barrasNeto .m i{position:absolute;left:18%;right:18%;border-radius:3px}
+  .barrasNeto .m b{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:9px;color:var(--tinta3);font-weight:400}
+  .catBar{display:grid;grid-template-columns:130px 1fr 70px;gap:12px;align-items:center;padding:5px 0;font-size:12.5px;color:var(--tinta2)}
+  .catBar .pista{height:3px;border-radius:2px;background:var(--superficie2);overflow:hidden}
+  .catBar .pista i{display:block;height:100%;border-radius:2px}
+  .catBar .v{text-align:right;color:var(--tinta);font-weight:600;font-size:12.5px}
+
+  /* ======================= OPCIÓN B · Apuestas en cabecera ======================= */
+  .b{display:grid;grid-template-columns:200px 1fr}
+  .b aside{border-right:1px solid var(--borde);padding:20px 12px;background:var(--superficie)}
+  .b aside .logo{display:flex;gap:10px;align-items:center;padding:0 10px 16px;font-weight:600;font-size:15px}
+  .b aside .logo em{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--acento);font-style:normal;font-size:14px}
+  .b nav a{display:block;padding:8px 12px;border-radius:9px;color:var(--tinta2);text-decoration:none;font-size:13px;font-weight:500}
+  .b nav a.on{background:var(--superficie2);color:var(--tinta)}
+  .b main{padding:24px 28px 40px}
+  .b h1{font-size:19px;letter-spacing:-.02em}
+  .b .sub{font-size:12.5px;color:var(--tinta3);margin:2px 0 16px}
+  .b .cuerpo{display:grid;grid-template-columns:1fr 330px;gap:14px;align-items:start}
+  .tarj{background:var(--superficie);border:1px solid var(--borde);border-radius:16px;padding:18px}
+  .tarj h2{font-size:13.5px;font-weight:600;margin-bottom:2px}
+  .tarj .sub2{font-size:11.5px;color:var(--tinta3);margin-bottom:12px}
+  /* hero de apuestas */
+  .hero{background:linear-gradient(180deg,var(--superficie) 0%,var(--superficie2) 140%);border:1px solid var(--borde);border-radius:18px;padding:22px;margin-bottom:14px}
+  .hero .arriba{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+  .hero .neto{font-size:40px;font-weight:650;letter-spacing:-.035em;line-height:1}
+  .hero .kpis{display:flex;gap:26px;text-align:right}
+  .hero .kpis .cifra{font-size:17px;font-weight:600}
+  .hero .mini{font-size:11px;color:var(--tinta3)}
+  .heroBars{display:flex;align-items:stretch;gap:5px;height:120px;position:relative;margin-top:18px}
+  .heroBars::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--borde)}
+  .heroBars .m{flex:1;position:relative;border-radius:6px}
+  .heroBars .m:hover{background:rgba(255,255,255,.03)}
+  .heroBars .m i{position:absolute;left:14%;right:14%;border-radius:4px}
+  .heroBars .m b{position:absolute;left:0;right:0;bottom:-17px;text-align:center;font-size:9.5px;color:var(--tinta3);font-weight:400}
+  .formB{display:flex;gap:8px;margin:22px 0 2px}
+  .inB{font:12.5px system-ui;background:var(--fondo);border:1px solid var(--borde);border-radius:10px;color:var(--tinta);padding:8px 10px;outline:none}
+  .inB::placeholder{color:var(--tinta3)}
+  .chipEstado{font-size:10.5px;font-weight:600;border-radius:99px;padding:2px 8px}
+  .chipEstado.p{color:var(--ambar);background:rgba(251,191,36,.1)}
+  .chipEstado.g{color:var(--verde);background:rgba(52,211,153,.1)}
+  .chipEstado.x{color:var(--rojo);background:rgba(248,113,113,.1)}
+  .railDeuda{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--linea);font-size:13px}
+  .railDeuda:last-child{border-bottom:0}
+  .b .kpiMini{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+  .b .kpiMini .tarj{padding:14px 16px}
+  .b .kpiMini .cifra{font-size:22px;font-weight:650;letter-spacing:-.03em;margin-top:2px}
+
+  /* ======================= OPCIÓN C · Libro de cuentas ======================= */
+  .c main{max-width:1180px;margin:0 auto;padding:30px 28px 48px}
+  .c .cab{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--tinta);padding-bottom:12px}
+  .c .cab h1{font-size:22px;font-weight:650;letter-spacing:-.02em}
+  .c .cab nav{display:flex;gap:18px;font-size:12.5px;color:var(--tinta3)}
+  .c .cab nav b{color:var(--tinta);font-weight:600}
+  .c .cifras{display:grid;grid-template-columns:repeat(5,1fr);border-bottom:1px solid var(--linea)}
+  .c .cifras>div{padding:16px 18px 14px;border-left:1px solid var(--linea)}
+  .c .cifras>div:first-child{border-left:0;padding-left:0}
+  .c .cifras .cifra{font-size:26px;font-weight:650;letter-spacing:-.03em;margin-top:4px}
+  .c .cifras .mini{font-size:11px;color:var(--tinta3);margin-top:2px}
+  .c h2.seccion{position:sticky;top:53px;background:var(--fondo);display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:650;padding:18px 0 8px;border-bottom:1px solid var(--tinta3)}
+  .c h2.seccion small{font-weight:400;color:var(--tinta3);font-size:11.5px}
+  table.libro{width:100%;border-collapse:collapse;font-size:13px}
+  table.libro td,table.libro th{padding:7px 10px;border-bottom:1px solid var(--linea);text-align:left}
+  table.libro th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--tinta3);font-weight:500}
+  table.libro td.r,table.libro th.r{text-align:right}
+  table.libro .mut{color:var(--tinta3)}
+  .v{color:var(--verde)} .rj{color:var(--rojo)} .am{color:var(--ambar)}
+  .c .formC{display:flex;gap:0;border:1px solid var(--borde);border-radius:10px;overflow:hidden;margin:10px 0 4px}
+  .c .formC input{font:13px system-ui;background:var(--superficie);border:0;border-right:1px solid var(--borde);color:var(--tinta);padding:9px 12px;outline:none;flex:1}
+  .c .formC input::placeholder{color:var(--tinta3)}
+  .c .formC button{font:600 13px system-ui;background:var(--acento);color:#fff;border:0;padding:0 18px;cursor:pointer}
+  .c .dos{display:grid;grid-template-columns:3fr 2fr;gap:36px}
+</style>
+</head>
+<body>
+
+<div class="selector">
+  <b>Rediseño del panel · 3 opciones</b>
+  <button class="activo" data-m="a">A · Hairlines</button>
+  <button data-m="b">B · Apuestas en cabecera</button>
+  <button data-m="c">C · Libro de cuentas</button>
+</div>
+
+<!-- ============================================================= A -->
+<div class="maqueta visible" id="m-a">
+  <p class="nota"><b>A · Hairlines.</b> El panel adopta el mismo lenguaje que elegiste para la app móvil (maqueta A de agosto): fuera tarjetas, separación por líneas finas, etiquetas en versalitas y cifras grandes. La banda doble de métricas es idéntica a la de la app. Apuestas y Me deben suben justo debajo del balance; las gráficas de gasto quedan al final.</p>
+  <div class="lienzo a">
+    <aside>
+      <div class="logo">Finanzas<span>Panel de administración</span></div>
+      <nav>
+        <a class="on">Resumen</a><a>Apuestas</a><a>Me deben</a><a>Movimientos</a><a>Presupuestos</a>
+      </nav>
+    </aside>
+    <main>
+      <h1>Diciembre</h1>
+      <p class="sub">comparado con noviembre</p>
+      <div class="filtros"><b>Este mes</b><span>3 M</span><span>6 M</span><span>Año</span><span style="margin-left:auto">Tipo: todos · Origen: todos</span></div>
+
+      <div class="balance">
+        <p class="micro">Balance del mes</p>
+        <p class="grande num" style="color:var(--rojo)">−242,59 €</p>
+        <p class="mini" style="color:var(--tinta3);font-size:12px;margin-top:4px">ingresos − gastos ± apuestas · sin nóminas</p>
+      </div>
+
+      <div class="banda num">
+        <div class="fila">
+          <div><p class="micro">Gastos</p><p class="cifra">275,09 €</p><p class="mini">▼ 8 % vs noviembre</p></div>
+          <div><p class="micro">Ingresos</p><p class="cifra">18,00 €</p><p class="mini">reembolsos</p></div>
+          <div><p class="micro">Me deben</p><p class="cifra" style="color:var(--ambar)">27,50 €</p><p class="mini">2 pendientes · ver detalle</p></div>
+        </div>
+        <div class="fila">
+          <div><p class="micro">Apostado</p><p class="cifra">29,50 €</p><p class="mini">3 apuestas</p></div>
+          <div><p class="micro">Ganado</p><p class="cifra">44,00 €</p><p class="mini">retorno 149 %</p></div>
+          <div><p class="micro">Neto apuestas</p><p class="cifra" style="color:var(--verde)">+14,50 €</p><p class="mini">acierto 50 % · 9,50 € en juego</p></div>
+        </div>
+      </div>
+
+      <section>
+        <h2>Apuestas <span class="micro">diciembre</span></h2>
+        <div class="formA">
+          <input class="inA num" style="width:92px" value="04/12/2026">
+          <input class="inA" style="flex:1" placeholder="Apuesta (Madrid gana, combinada…)">
+          <input class="inA" style="width:90px" placeholder="Casa">
+          <input class="inA num" style="width:52px" placeholder="Cuota">
+          <input class="inA num" style="width:56px" placeholder="€">
+          <button class="btnacc">+ Apostar</button>
+        </div>
+        <div class="dosCol">
+          <div>
+            <p class="micro" style="margin-bottom:6px">Pendientes</p>
+            <div class="filaReg num">
+              <span class="fecha">1 dic</span><span class="q">Doble oportunidad Getafe <i>· Codere</i></span>
+              <span class="cuota num">@2,1</span><b>9,50 €</b>
+              <button class="btnmin v">✓ Ganada</button><button class="btnmin r">✕ Perdida</button><button class="btnmin x">✕</button>
+            </div>
+            <p class="micro" style="margin:16px 0 6px">Historial</p>
+            <div class="filaReg num"><span class="fecha">28 nov</span><span class="q">Más de 2,5 goles Madrid <i>· Bet365 · @1,85</i></span><span class="mut" style="color:var(--tinta3)">10,00 €</span><b style="color:var(--verde)">+8,50 €</b></div>
+            <div class="filaReg num"><span class="fecha">24 nov</span><span class="q">Combinada LaLiga J14 <i>· Bet365 · @4,5</i></span><span style="color:var(--tinta3)">5,00 €</span><b style="color:var(--rojo)">−5,00 €</b></div>
+            <div class="filaReg num"><span class="fecha">12 nov</span><span class="q">Gana el Atleti <i>· Bet365 · @1,9</i></span><span style="color:var(--tinta3)">10,00 €</span><b style="color:var(--verde)">+9,00 €</b></div>
+          </div>
+          <div>
+            <p class="micro" style="margin-bottom:6px">Neto por mes</p>
+            <div class="barrasNeto">
+              <div class="m"><i style="top:50%;height:26%;background:var(--rojo)"></i><b>J</b></div>
+              <div class="m"><i style="bottom:50%;height:34%;background:var(--verde)"></i><b>A</b></div>
+              <div class="m"><i style="top:50%;height:18%;background:var(--rojo)"></i><b>S</b></div>
+              <div class="m"><i style="bottom:50%;height:42%;background:var(--verde)"></i><b>O</b></div>
+              <div class="m"><i style="bottom:50%;height:12%;background:var(--verde)"></i><b>N</b></div>
+              <div class="m"><i style="bottom:50%;height:30%;background:var(--verde)"></i><b>D</b></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Me deben <span class="micro">total pendiente · 27,50 €</span></h2>
+        <div class="formA">
+          <input class="inA num" style="width:92px" value="04/12/2026">
+          <input class="inA" style="flex:1" placeholder="Concepto (cena, entradas…)">
+          <input class="inA" style="width:110px" placeholder="Quién">
+          <input class="inA num" style="width:56px" placeholder="€">
+          <button class="btnacc">+ Me deben</button>
+        </div>
+        <div class="dosCol">
+          <div>
+            <div class="filaReg num"><span class="fecha">1 dic</span><span class="q">Cena cumpleaños <i>· Javi · del atajo</i></span><b>23,50 €</b><button class="btnacc" style="padding:4px 10px">✓ Cobrada</button><button class="btnmin x">✕</button></div>
+            <div class="filaReg num"><span class="fecha">3 dic</span><span class="q">Spotify familiar <i>· Laura · recurrente</i></span><b>4,00 €</b><button class="btnacc" style="padding:4px 10px">✓ Cobrada</button><button class="btnmin x">✕</button></div>
+          </div>
+          <div>
+            <p class="micro" style="margin-bottom:6px">Recurrentes mensuales</p>
+            <div class="filaReg num"><span class="q">Spotify familiar <i>· Laura · día 3</i></span><b>4,00 €</b><button class="btnmin x">✕</button></div>
+            <p style="font-size:12px;color:var(--tinta3);margin-top:10px">+ Añadir recurrente</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Gasto por categoría <span class="micro">variación vs noviembre</span></h2>
+        <div class="dosCol">
+          <div>
+            <div class="catBar num"><span>Supermercado</span><span class="pista"><i style="width:100%;background:#1da186"></i></span><span class="v">92,40 €</span></div>
+            <div class="catBar num"><span>Hogar</span><span class="pista"><i style="width:65%;background:#7d7cec"></i></span><span class="v">60,30 €</span></div>
+            <div class="catBar num"><span>Restaurantes</span><span class="pista"><i style="width:49%;background:#e0663d"></i></span><span class="v">45,50 €</span></div>
+            <div class="catBar num"><span>Transporte</span><span class="pista"><i style="width:42%;background:#3d92e8"></i></span><span class="v">38,90 €</span></div>
+            <div class="catBar num"><span>Ocio</span><span class="pista"><i style="width:27%;background:#bb8b2e"></i></span><span class="v">25,00 €</span></div>
+            <div class="catBar num"><span>Suscripciones</span><span class="pista"><i style="width:14%;background:#d65e8c"></i></span><span class="v">12,99 €</span></div>
+          </div>
+          <div>
+            <p class="micro" style="margin-bottom:6px">Evolución · gastos</p>
+            <div class="barrasNeto" style="height:80px">
+              <div class="m"><i style="bottom:0;height:70%;background:var(--gastos)"></i><b>J</b></div>
+              <div class="m"><i style="bottom:0;height:64%;background:var(--gastos)"></i><b>A</b></div>
+              <div class="m"><i style="bottom:0;height:78%;background:var(--gastos)"></i><b>S</b></div>
+              <div class="m"><i style="bottom:0;height:58%;background:var(--gastos)"></i><b>O</b></div>
+              <div class="m"><i style="bottom:0;height:66%;background:var(--gastos)"></i><b>N</b></div>
+              <div class="m"><i style="bottom:0;height:52%;background:var(--gastos)"></i><b>D</b></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============================================================= B -->
+<div class="maqueta" id="m-b">
+  <p class="nota"><b>B · Apuestas en cabecera.</b> Mantiene las tarjetas, pero reordenadas: el gráfico de neto mensual de apuestas pasa a ser el protagonista arriba con el alta rápida integrada, y «Me deben» vive en un raíl fijo a la derecha, siempre a mano. Los KPIs se reducen a tres. Gasto por categoría y movimientos quedan debajo.</p>
+  <div class="lienzo b">
+    <aside>
+      <div class="logo"><em>€</em>Finanzas</div>
+      <nav><a class="on">Resumen</a><a>Apuestas</a><a>Me deben</a><a>Movimientos</a><a>Presupuestos</a></nav>
+    </aside>
+    <main>
+      <h1>Resumen</h1>
+      <p class="sub">Diciembre · comparado con noviembre · Este mes · 3M · 6M · Año</p>
+
+      <div class="kpiMini num">
+        <div class="tarj"><p class="micro">Gastos</p><p class="cifra">275,09 €</p><p class="mini" style="color:var(--tinta3);font-size:11px">▼ 8 % vs noviembre · sin apuestas</p></div>
+        <div class="tarj"><p class="micro">Balance</p><p class="cifra" style="color:var(--rojo)">−242,59 €</p><p class="mini" style="color:var(--tinta3);font-size:11px">ingresos − gastos ± apuestas</p></div>
+        <div class="tarj"><p class="micro">Me deben</p><p class="cifra" style="color:var(--ambar)">27,50 €</p><p class="mini" style="color:var(--tinta3);font-size:11px">2 pendientes · ver detalle →</p></div>
+      </div>
+
+      <div class="cuerpo">
+        <div>
+          <div class="hero num">
+            <div class="arriba">
+              <div>
+                <p class="micro">Apuestas · neto de diciembre</p>
+                <p class="neto" style="color:var(--verde)">+14,50 €</p>
+                <p class="mini" style="margin-top:6px">apostado 29,50 € · ganado 44,00 € · retorno 149 % · acierto 50 %</p>
+              </div>
+              <div class="kpis">
+                <div><p class="mini">En juego</p><p class="cifra">9,50 €</p></div>
+                <div><p class="mini">Acumulado 12 m</p><p class="cifra" style="color:var(--verde)">+2,50 €</p></div>
+              </div>
+            </div>
+            <div class="heroBars">
+              <div class="m"><i style="top:50%;height:24%;background:var(--rojo)"></i><b>Ene</b></div>
+              <div class="m"><i style="bottom:50%;height:10%;background:var(--verde)"></i><b>Feb</b></div>
+              <div class="m"><i style="top:50%;height:16%;background:var(--rojo)"></i><b>Mar</b></div>
+              <div class="m"><i style="bottom:50%;height:30%;background:var(--verde)"></i><b>Abr</b></div>
+              <div class="m"><i style="top:50%;height:8%;background:var(--rojo)"></i><b>May</b></div>
+              <div class="m"><i style="top:50%;height:28%;background:var(--rojo)"></i><b>Jun</b></div>
+              <div class="m"><i style="bottom:50%;height:36%;background:var(--verde)"></i><b>Jul</b></div>
+              <div class="m"><i style="top:50%;height:14%;background:var(--rojo)"></i><b>Ago</b></div>
+              <div class="m"><i style="bottom:50%;height:44%;background:var(--verde)"></i><b>Sep</b></div>
+              <div class="m"><i style="bottom:50%;height:20%;background:var(--verde)"></i><b>Oct</b></div>
+              <div class="m"><i style="top:50%;height:12%;background:var(--rojo)"></i><b>Nov</b></div>
+              <div class="m"><i style="bottom:50%;height:32%;background:var(--verde)"></i><b>Dic</b></div>
+            </div>
+            <div class="formB">
+              <input class="inB num" style="width:112px" value="04/12/2026">
+              <input class="inB" style="flex:1" placeholder="Apuesta (Madrid gana, combinada…)">
+              <input class="inB" style="width:86px" placeholder="Casa">
+              <input class="inB num" style="width:60px" placeholder="Cuota">
+              <input class="inB num" style="width:60px" placeholder="€">
+              <button class="btnacc">+ Apostar</button>
+            </div>
+          </div>
+
+          <div class="tarj num">
+            <h2>Registro de apuestas</h2>
+            <p class="sub2">pendientes primero · el cobro se apunta solo al marcar «Ganada»</p>
+            <div class="railDeuda"><span class="mut" style="color:var(--tinta3);width:44px">1 dic</span><span style="flex:1">Doble oportunidad Getafe <span style="color:var(--tinta3)">· Codere · @2,1</span></span><span class="chipEstado p">pendiente</span><b>9,50 €</b><button class="btnmin v">✓</button><button class="btnmin r">✕</button></div>
+            <div class="railDeuda"><span class="mut" style="color:var(--tinta3);width:44px">28 nov</span><span style="flex:1">Más de 2,5 goles Madrid <span style="color:var(--tinta3)">· Bet365 · @1,85</span></span><span class="chipEstado g">ganada</span><b style="color:var(--verde)">+8,50 €</b></div>
+            <div class="railDeuda"><span class="mut" style="color:var(--tinta3);width:44px">24 nov</span><span style="flex:1">Combinada LaLiga J14 <span style="color:var(--tinta3)">· Bet365 · @4,5</span></span><span class="chipEstado x">perdida</span><b style="color:var(--rojo)">−5,00 €</b></div>
+          </div>
+
+          <div class="tarj num" style="margin-top:14px">
+            <h2>Gasto por categoría</h2>
+            <p class="sub2">variación frente a noviembre · apuestas aparte</p>
+            <div class="catBar"><span>Supermercado</span><span class="pista" style="height:10px;border-radius:6px;background:var(--superficie2)"><i style="width:100%;background:#1da186;height:100%;display:block;border-radius:6px"></i></span><span class="v">92,40 €</span></div>
+            <div class="catBar"><span>Hogar</span><span class="pista" style="height:10px;border-radius:6px;background:var(--superficie2)"><i style="width:65%;background:#7d7cec;height:100%;display:block;border-radius:6px"></i></span><span class="v">60,30 €</span></div>
+            <div class="catBar"><span>Restaurantes</span><span class="pista" style="height:10px;border-radius:6px;background:var(--superficie2)"><i style="width:49%;background:#e0663d;height:100%;display:block;border-radius:6px"></i></span><span class="v">45,50 €</span></div>
+            <div class="catBar"><span>Transporte</span><span class="pista" style="height:10px;border-radius:6px;background:var(--superficie2)"><i style="width:42%;background:#3d92e8;height:100%;display:block;border-radius:6px"></i></span><span class="v">38,90 €</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="tarj num">
+            <h2>Me deben</h2>
+            <p class="sub2">total pendiente</p>
+            <p style="font-size:30px;font-weight:650;letter-spacing:-.03em;color:var(--ambar)">27,50 €</p>
+            <div class="formB" style="flex-wrap:wrap;margin-top:14px">
+              <input class="inB" style="flex:1 1 100%" placeholder="Concepto (cena, entradas…)">
+              <input class="inB" style="flex:1" placeholder="Quién">
+              <input class="inB num" style="width:64px" placeholder="€">
+              <button class="btnacc">+ Añadir</button>
+            </div>
+            <div class="railDeuda" style="margin-top:8px"><span style="flex:1">Cena cumpleaños <span style="color:var(--tinta3)">· Javi</span></span><b>23,50 €</b><button class="btnacc" style="padding:4px 9px;font-size:11px">✓</button></div>
+            <div class="railDeuda"><span style="flex:1">Spotify familiar <span style="color:var(--tinta3)">· Laura</span></span><b>4,00 €</b><button class="btnacc" style="padding:4px 9px;font-size:11px">✓</button></div>
+            <p class="sub2" style="margin-top:12px">Recurrentes: Spotify familiar · Laura · día 3 · 4,00 €</p>
+          </div>
+          <div class="tarj num" style="margin-top:14px">
+            <h2>Calendario de gasto</h2>
+            <p class="sub2">diciembre</p>
+            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">
+              <!-- mini calendario ilustrativo -->
+              <i style="aspect-ratio:1.4;border-radius:4px;background:#16324f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#3d92e8"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#1d4a75"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i>
+              <i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#2a67a6"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#16324f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#1d4a75"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i>
+              <i style="aspect-ratio:1.4;border-radius:4px;background:#1d4a75"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#2a67a6"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#16324f"></i><i style="aspect-ratio:1.4;border-radius:4px;background:#17171f"></i>
+            </div>
+          </div>
+          <div class="tarj num" style="margin-top:14px">
+            <h2>Presupuestos</h2>
+            <p class="sub2">límite mensual por categoría</p>
+            <p style="font-size:12.5px;color:var(--tinta2)">Supermercado <b style="float:right">92 / 150 €</b></p>
+            <div style="height:6px;border-radius:4px;background:#16324f;margin:6px 0 12px"><i style="display:block;height:100%;width:61%;border-radius:4px;background:var(--acento)"></i></div>
+            <p style="font-size:12.5px;color:var(--tinta2)">Restaurantes <b style="float:right">45 / 60 €</b></p>
+            <div style="height:6px;border-radius:4px;background:#3d2f10;margin:6px 0"><i style="display:block;height:100%;width:76%;border-radius:4px;background:var(--ambar)"></i></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============================================================= C -->
+<div class="maqueta" id="m-c">
+  <p class="nota"><b>C · Libro de cuentas.</b> La más sobria y densa: sin sidebar, una columna central tipo libro de apuestas con la navegación arriba. Cinco cifras de cabecera separadas por hairlines, y cada sección es una tabla compacta con numerales tabulares. Pensada para leer mucho dato de un vistazo; el color solo aparece en los datos (verde/ganado, rojo/perdido, ámbar/pendiente).</p>
+  <div class="lienzo c">
+    <main>
+      <div class="cab">
+        <h1>Finanzas · Diciembre</h1>
+        <nav><b>Resumen</b><span>Apuestas</span><span>Me deben</span><span>Movimientos</span><span>Presupuestos</span></nav>
+      </div>
+
+      <div class="cifras num">
+        <div><p class="micro">Gastos</p><p class="cifra">275,09 €</p><p class="mini">▼ 8 % vs nov</p></div>
+        <div><p class="micro">Balance</p><p class="cifra rj">−242,59 €</p><p class="mini">sin nóminas</p></div>
+        <div><p class="micro">Neto apuestas</p><p class="cifra v">+14,50 €</p><p class="mini">retorno 149 %</p></div>
+        <div><p class="micro">En juego</p><p class="cifra">9,50 €</p><p class="mini">1 pendiente</p></div>
+        <div><p class="micro">Me deben</p><p class="cifra am">27,50 €</p><p class="mini">2 pendientes</p></div>
+      </div>
+
+      <h2 class="seccion">Apuestas <small>apostado 29,50 € · ganado 44,00 € · acierto 50 % · acumulado 12 m +2,50 €</small></h2>
+      <div class="formC">
+        <input class="num" style="max-width:110px" value="04/12/2026">
+        <input placeholder="Apuesta (Madrid gana, combinada…)" style="flex:2.5">
+        <input placeholder="Casa" style="max-width:110px">
+        <input class="num" placeholder="Cuota" style="max-width:80px">
+        <input class="num" placeholder="€" style="max-width:80px">
+        <button>+ Apostar</button>
+      </div>
+      <table class="libro num">
+        <tr><th>Fecha</th><th>Apuesta</th><th>Casa</th><th class="r">Cuota</th><th class="r">Apostado</th><th>Estado</th><th class="r">Neto</th><th></th></tr>
+        <tr><td class="mut">1 dic</td><td>Doble oportunidad Getafe</td><td class="mut">Codere</td><td class="r">2,10</td><td class="r">9,50 €</td><td class="am">● pendiente</td><td class="r mut">—</td><td class="r"><button class="btnmin v">✓</button> <button class="btnmin r">✕</button></td></tr>
+        <tr><td class="mut">28 nov</td><td>Más de 2,5 goles Madrid</td><td class="mut">Bet365</td><td class="r">1,85</td><td class="r">10,00 €</td><td class="v">● ganada</td><td class="r v">+8,50 €</td><td></td></tr>
+        <tr><td class="mut">24 nov</td><td>Combinada LaLiga J14</td><td class="mut">Bet365</td><td class="r">4,50</td><td class="r">5,00 €</td><td class="rj">● perdida</td><td class="r rj">−5,00 €</td><td></td></tr>
+        <tr><td class="mut">12 nov</td><td>Gana el Atleti</td><td class="mut">Bet365</td><td class="r">1,90</td><td class="r">10,00 €</td><td class="v">● ganada</td><td class="r v">+9,00 €</td><td></td></tr>
+      </table>
+
+      <h2 class="seccion">Me deben <small>pendiente 27,50 €</small></h2>
+      <div class="formC">
+        <input class="num" style="max-width:110px" value="04/12/2026">
+        <input placeholder="Concepto (cena, entradas…)" style="flex:2">
+        <input placeholder="Quién" style="max-width:130px">
+        <input class="num" placeholder="€" style="max-width:80px">
+        <button>+ Me deben</button>
+      </div>
+      <div class="dos">
+        <table class="libro num">
+          <tr><th>Fecha</th><th>Concepto</th><th>Quién</th><th class="r">Importe</th><th></th></tr>
+          <tr><td class="mut">1 dic</td><td>Cena cumpleaños</td><td class="mut">Javi</td><td class="r">23,50 €</td><td class="r"><button class="btnacc" style="padding:3px 10px;font-size:11.5px">✓ Cobrada</button></td></tr>
+          <tr><td class="mut">3 dic</td><td>Spotify familiar</td><td class="mut">Laura</td><td class="r">4,00 €</td><td class="r"><button class="btnacc" style="padding:3px 10px;font-size:11.5px">✓ Cobrada</button></td></tr>
+          <tr><td class="mut v">✓ 18 nov</td><td class="mut">Gasolina viaje</td><td class="mut">Marcos</td><td class="r mut">18,00 €</td><td></td></tr>
+        </table>
+        <table class="libro num">
+          <tr><th>Recurrente</th><th>Quién</th><th class="r">€/mes</th><th class="r">Día</th></tr>
+          <tr><td>Spotify familiar</td><td class="mut">Laura</td><td class="r">4,00 €</td><td class="r">3</td></tr>
+        </table>
+      </div>
+
+      <h2 class="seccion">Gasto por categoría <small>apuestas aparte</small></h2>
+      <div class="dos" style="padding:12px 0">
+        <div class="num">
+          <div class="catBar"><span>Supermercado</span><span class="pista"><i style="width:100%;background:#1da186"></i></span><span class="v" style="color:var(--tinta)">92,40 €</span></div>
+          <div class="catBar"><span>Hogar</span><span class="pista"><i style="width:65%;background:#7d7cec"></i></span><span class="v" style="color:var(--tinta)">60,30 €</span></div>
+          <div class="catBar"><span>Restaurantes</span><span class="pista"><i style="width:49%;background:#e0663d"></i></span><span class="v" style="color:var(--tinta)">45,50 €</span></div>
+          <div class="catBar"><span>Transporte</span><span class="pista"><i style="width:42%;background:#3d92e8"></i></span><span class="v" style="color:var(--tinta)">38,90 €</span></div>
+        </div>
+        <div>
+          <p class="micro" style="margin-bottom:6px">Neto apuestas · últimos 6 meses</p>
+          <div class="barrasNeto" style="height:84px">
+            <div class="m"><i style="top:50%;height:26%;background:var(--rojo)"></i><b>Jul</b></div>
+            <div class="m"><i style="bottom:50%;height:34%;background:var(--verde)"></i><b>Ago</b></div>
+            <div class="m"><i style="top:50%;height:18%;background:var(--rojo)"></i><b>Sep</b></div>
+            <div class="m"><i style="bottom:50%;height:42%;background:var(--verde)"></i><b>Oct</b></div>
+            <div class="m"><i style="bottom:50%;height:12%;background:var(--verde)"></i><b>Nov</b></div>
+            <div class="m"><i style="bottom:50%;height:30%;background:var(--verde)"></i><b>Dic</b></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  const botones = document.querySelectorAll('.selector button')
+  botones.forEach(b => b.addEventListener('click', () => {
+    botones.forEach(x => x.classList.remove('activo'))
+    b.classList.add('activo')
+    document.querySelectorAll('.maqueta').forEach(m => m.classList.remove('visible'))
+    document.getElementById('m-' + b.dataset.m).classList.add('visible')
+    window.scrollTo(0, 0)
+  }))
+</script>
+</body>
+</html>

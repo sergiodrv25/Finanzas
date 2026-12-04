@@ -1,94 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { Categoria, Gasto, Presupuesto } from '../types'
 import { categoriaPorId, tipoDeCategoria } from '../lib/categorias'
-import { formatearImporte, sumarMeses } from '../lib/formato'
+import { formatearImporte } from '../lib/formato'
 import Icono, { ICONO_CAT } from './iconos'
 import { colorCategoria } from './paleta'
-
-// ---------------------------------------------------------------------------
-// Suscripciones detectadas (cargos recurrentes)
-// ---------------------------------------------------------------------------
-
-interface Suscripcion {
-  nombre: string
-  importe: number
-  proxima: string // 'YYYY-MM-DD' estimada
-  meses: number
-}
-
-export function detectarSuscripciones(movs: Gasto[]): Suscripcion[] {
-  const grupos = new Map<string, Gasto[]>()
-  for (const g of movs) {
-    if (g.tipo === 'ingreso') continue
-    const clave = g.comercio.trim().toLowerCase()
-    if (!clave) continue
-    const lista = grupos.get(clave)
-    if (lista) lista.push(g)
-    else grupos.set(clave, [g])
-  }
-  const res: Suscripcion[] = []
-  for (const items of grupos.values()) {
-    const meses = [...new Set(items.map((g) => g.fecha.slice(0, 7)))].sort()
-    if (meses.length < 2) continue
-    // importe estable (variación < 15 %)
-    const imps = items.map((i) => i.importe)
-    const media = imps.reduce((a, b) => a + b, 0) / imps.length
-    if (media <= 0 || (Math.max(...imps) - Math.min(...imps)) / media > 0.15) continue
-    // al menos dos meses consecutivos
-    let consecutivos = false
-    for (let i = 1; i < meses.length; i++) {
-      if (sumarMeses(meses[i - 1], 1) === meses[i]) { consecutivos = true; break }
-    }
-    if (!consecutivos) continue
-    const ultimo = items.reduce((a, b) => (a.fecha > b.fecha ? a : b))
-    const dia = Math.min(Number(ultimo.fecha.slice(8, 10)), 28)
-    const proxima = `${sumarMeses(ultimo.fecha.slice(0, 7), 1)}-${String(dia).padStart(2, '0')}`
-    res.push({ nombre: ultimo.comercio, importe: ultimo.importe, proxima, meses: meses.length })
-  }
-  return res.sort((a, b) => b.importe - a.importe)
-}
-
-function fechaCorta(iso: string): string {
-  const [, m, d] = iso.split('-')
-  const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-  return `${Number(d)} ${meses[Number(m) - 1]}`
-}
-
-export function Suscripciones({ movs12m }: { movs12m: Gasto[] }) {
-  const lista = useMemo(() => detectarSuscripciones(movs12m), [movs12m])
-  const total = lista.reduce((s, x) => s + x.importe, 0)
-  return (
-    <div className="rounded-2xl border border-borde bg-superficie p-5">
-      <h2 className="text-sm font-semibold">Suscripciones detectadas</h2>
-      <p className="mb-2 text-xs text-tinta-3">Cargos recurrentes de importe estable (últimos 12 meses)</p>
-      {lista.length === 0 && (
-        <p className="py-6 text-center text-sm text-tinta-3">
-          Aún no hay recurrencias claras: se detectan cuando un mismo comercio se repite dos meses seguidos con importe similar.
-        </p>
-      )}
-      {lista.map((s) => (
-        <div key={s.nombre} className="flex items-center gap-2.5 border-b border-borde py-2 last:border-b-0">
-          <div className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-superficie-2 text-tinta-2">
-            <Icono id="repetir" tam={14} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold">{s.nombre}</p>
-            <p className="text-[11.5px] text-tinta-3">
-              {s.meses} meses seguidos · próximo: {fechaCorta(s.proxima)}
-            </p>
-          </div>
-          <span className="num text-[13px] font-semibold">{formatearImporte(s.importe)}</span>
-        </div>
-      ))}
-      {lista.length > 0 && (
-        <div className="mt-2.5 flex justify-between border-t border-borde pt-2.5 text-[13px] text-tinta-2">
-          <span>Total recurrente</span>
-          <b className="num text-tinta">{formatearImporte(total)} / mes</b>
-        </div>
-      )}
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Presupuestos mensuales (medidores + edición)

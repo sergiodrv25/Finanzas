@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
-import type { Gasto } from '../types'
+import { useMemo, useState } from 'react'
+import type { Apuesta, Gasto } from '../types'
 import { esApuesta } from '../lib/categorias'
-import { formatearImporte, nombreMes } from '../lib/formato'
+import { formatearImporte, hoyISO, nombreMes } from '../lib/formato'
 import Icono from './iconos'
 import { Tooltip, useTooltip } from './utiles'
 
@@ -22,11 +22,84 @@ interface Props {
   /** Claves 'YYYY-MM' de los últimos 12 meses, en orden. */
   meses12: string[]
   etiquetaPeriodo: string
+  /** Registro completo de apuestas (tabla `apuestas`). */
+  registro: Apuesta[]
+  /** false = falta la migración en Supabase */
+  registroDisponible: boolean
+  onCrear: (a: { fecha: string; evento: string; casa?: string | null; cuota?: number | null; importe: number }) => Promise<void>
+  onResolver: (a: Apuesta, resultado: 'ganada' | 'perdida', ganancia?: number) => Promise<void>
+  onEliminar: (a: Apuesta) => Promise<void>
 }
 
-export function Apuestas({ periodo, movs12m, meses12, etiquetaPeriodo }: Props) {
+export function Apuestas({
+  periodo,
+  movs12m,
+  meses12,
+  etiquetaPeriodo,
+  registro,
+  registroDisponible,
+  onCrear,
+  onResolver,
+  onEliminar,
+}: Props) {
   const { tip, mover, salir } = useTooltip()
 
+  // ------------------------------------------------ Alta rápida
+  const [fecha, setFecha] = useState(hoyISO())
+  const [evento, setEvento] = useState('')
+  const [casa, setCasa] = useState('')
+  const [cuota, setCuota] = useState('')
+  const [importe, setImporte] = useState('')
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // Apuesta que se está marcando como ganada (pide la ganancia)
+  const [ganandoId, setGanandoId] = useState<string | null>(null)
+  const [gananciaTxt, setGananciaTxt] = useState('')
+
+  const importeNum = Number(importe.replace(',', '.'))
+  const cuotaNum = cuota.trim() === '' ? null : Number(cuota.replace(',', '.'))
+  const formValido =
+    evento.trim().length > 0 &&
+    isFinite(importeNum) &&
+    importeNum > 0 &&
+    (cuotaNum === null || (isFinite(cuotaNum) && cuotaNum >= 1))
+
+  const casasConocidas = useMemo(
+    () => [...new Set(registro.map((a) => a.casa?.trim()).filter((c): c is string => !!c))],
+    [registro],
+  )
+
+  async function ejecutar(clave: string, accion: () => Promise<void>) {
+    if (ocupado) return
+    setOcupado(clave)
+    setError(null)
+    try {
+      await accion()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo completar la acción.')
+    } finally {
+      setOcupado(null)
+    }
+  }
+
+  function crear() {
+    if (!formValido) return
+    void ejecutar('crear', async () => {
+      await onCrear({ fecha, evento, casa: casa || null, cuota: cuotaNum, importe: importeNum })
+      setEvento('')
+      setCasa('')
+      setCuota('')
+      setImporte('')
+      setFecha(hoyISO())
+    })
+  }
+
+  function empezarGanada(a: Apuesta) {
+    setGanandoId(a.id)
+    setGananciaTxt(a.cuota ? String(Math.round(a.importe * a.cuota * 100) / 100).replace('.', ',') : '')
+  }
+
+  // ------------------------------------------------ Cifras del período
   const apostado = periodo.filter((g) => g.tipo !== 'ingreso').reduce((s, g) => s + g.importe, 0)
   const ganado = periodo.filter((g) => g.tipo === 'ingreso').reduce((s, g) => s + g.importe, 0)
   const neto = ganado - apostado
@@ -48,8 +121,18 @@ export function Apuestas({ periodo, movs12m, meses12, etiquetaPeriodo }: Props) 
   const acumulado12m = netoPorMes.reduce((s, m) => s + m.neto, 0)
   const maxAbs = Math.max(...netoPorMes.map((m) => Math.abs(m.neto)), 1)
 
+  // ------------------------------------------------ Registro
+  const pendientes = registro.filter((a) => a.estado === 'pendiente')
+  const resueltas = registro.filter((a) => a.estado !== 'pendiente')
+  const enJuego = pendientes.reduce((s, a) => s + a.importe, 0)
+  const ganadas = resueltas.filter((a) => a.estado === 'ganada').length
+  const acierto = resueltas.length > 0 ? (ganadas / resueltas.length) * 100 : null
+
   const colorNeto = (v: number) => (v > 0 ? 'text-verde' : v < 0 ? 'text-rojo' : 'text-tinta')
   const signo = (v: number) => (v >= 0 ? '+' : '−')
+
+  const inputCls =
+    'rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento'
 
   return (
     <div className="mb-3 rounded-2xl border border-borde bg-superficie p-5" id="apuestas">
@@ -68,9 +151,47 @@ export function Apuestas({ periodo, movs12m, meses12, etiquetaPeriodo }: Props) 
         </div>
       </div>
 
-      {periodo.length === 0 && apuestas12m.length === 0 ? (
+      {/* ------------------------------- Alta rápida */}
+      {registroDisponible ? (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-borde bg-superficie-2/40 p-3"
+          onKeyDown={(e) => { if (e.key === 'Enter') crear() }}
+        >
+          <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)}
+            className={`num w-34 ${inputCls}`} aria-label="Fecha de la apuesta" />
+          <input placeholder="Apuesta (Madrid gana, combinada…)" value={evento} onChange={(e) => setEvento(e.target.value)}
+            className={`min-w-44 flex-1 ${inputCls}`} />
+          <input placeholder="Casa" list="casas-apuestas" value={casa} onChange={(e) => setCasa(e.target.value)}
+            className={`w-28 ${inputCls}`} />
+          <datalist id="casas-apuestas">
+            {casasConocidas.map((c) => <option key={c} value={c} />)}
+          </datalist>
+          <input placeholder="Cuota" inputMode="decimal" value={cuota} onChange={(e) => setCuota(e.target.value)}
+            className={`num w-18 ${inputCls}`} />
+          <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
+            className={`num w-20 ${inputCls}`} />
+          <button type="button" disabled={!formValido || ocupado !== null} onClick={crear}
+            className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
+            {ocupado === 'crear' ? '…' : '+ Apostar'}
+          </button>
+          {cuotaNum !== null && isFinite(importeNum) && importeNum > 0 && isFinite(cuotaNum) && cuotaNum >= 1 && (
+            <span className="num text-[11.5px] text-tinta-3">
+              posible cobro: {formatearImporte(Math.round(importeNum * cuotaNum * 100) / 100)}
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="mb-4 rounded-xl border border-borde bg-superficie-2 px-4 py-3 text-sm text-tinta-2">
+          Falta ejecutar <code className="text-tinta">supabase/migracion-apuestas.sql</code> en el SQL Editor de
+          Supabase para activar el registro de apuestas.
+        </p>
+      )}
+
+      {error && <p className="mb-2 text-xs text-rojo">{error}</p>}
+
+      {periodo.length === 0 && apuestas12m.length === 0 && registro.length === 0 ? (
         <p className="py-6 text-center text-sm text-tinta-3">
-          Sin apuestas registradas. Se apuntan con la categoría Apuestas: gasto al apostar, ingreso (+) al cobrar.
+          Sin apuestas registradas. Apunta la primera con el formulario de arriba.
         </p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
@@ -100,6 +221,22 @@ export function Apuestas({ periodo, movs12m, meses12, etiquetaPeriodo }: Props) 
                   {signo(acumulado12m)}{formatearImporte(Math.abs(acumulado12m))}
                 </p>
                 <p className="text-[11px] text-tinta-3">neto histórico</p>
+              </div>
+              <div className="rounded-xl border border-borde bg-superficie-2/40 px-3.5 py-2.5">
+                <p className="text-[11.5px] text-tinta-3">Acierto</p>
+                <p className="num text-[17px] font-semibold">
+                  {acierto === null ? '—' : `${Math.round(acierto)} %`}
+                </p>
+                <p className="text-[11px] text-tinta-3">
+                  {resueltas.length === 0 ? 'sin apuestas resueltas' : `${ganadas} de ${resueltas.length} resueltas`}
+                </p>
+              </div>
+              <div className="rounded-xl border border-borde bg-superficie-2/40 px-3.5 py-2.5">
+                <p className="text-[11.5px] text-tinta-3">En juego</p>
+                <p className="num text-[17px] font-semibold">{formatearImporte(enJuego)}</p>
+                <p className="text-[11px] text-tinta-3">
+                  {pendientes.length} {pendientes.length === 1 ? 'pendiente' : 'pendientes'}
+                </p>
               </div>
             </div>
 
@@ -137,32 +274,107 @@ export function Apuestas({ periodo, movs12m, meses12, etiquetaPeriodo }: Props) 
             <div className="h-4" />
           </div>
 
-          {/* -------------------------------- Listado del período */}
+          {/* -------------------------------- Registro: pendientes + historial */}
           <div>
-            <p className="mb-1 text-xs text-tinta-3">Movimientos de apuestas del período</p>
-            {periodo.length === 0 && (
-              <p className="py-6 text-center text-sm text-tinta-3">Sin apuestas en el período seleccionado.</p>
-            )}
-            <div className="max-h-[290px] overflow-y-auto pr-1">
-              {periodo.map((g) => {
-                const esCobro = g.tipo === 'ingreso'
-                return (
-                  <div key={g.id} className="flex items-center gap-2.5 border-b border-borde py-2 text-[13px] last:border-b-0">
-                    <span
-                      className="inline-block h-2 w-2 flex-none rounded-full"
-                      style={{ background: esCobro ? VERDE : ROJO }}
-                      aria-hidden="true"
-                    />
-                    <span className="w-12 flex-none text-tinta-3">{fechaCorta(g.fecha)}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{g.comercio}</span>
-                    <span className="flex-none text-[11px] text-tinta-3">{esCobro ? 'cobro' : 'apuesta'}</span>
-                    <span className={`num flex-none font-semibold ${esCobro ? 'text-verde' : 'text-rojo'}`}>
-                      {esCobro ? '+' : '−'}{formatearImporte(g.importe)}
+            {registroDisponible && (
+              <>
+                <p className="mb-1 text-xs text-tinta-3">Pendientes de resolver</p>
+                {pendientes.length === 0 && (
+                  <p className="py-4 text-center text-[12.5px] text-tinta-3">Ninguna apuesta en juego.</p>
+                )}
+                {pendientes.map((a) => (
+                  <div key={a.id} className="flex flex-wrap items-center gap-2.5 border-b border-borde py-2 text-[13px] last:border-b-0">
+                    <span className="w-12 flex-none text-tinta-3">{fechaCorta(a.fecha)}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {a.evento}
+                      {a.casa && <span className="font-normal text-tinta-3"> · {a.casa}</span>}
                     </span>
+                    {a.cuota != null && (
+                      <span className="num flex-none rounded-full bg-superficie-2 px-2 py-0.5 text-[11px] text-tinta-2">
+                        @{String(a.cuota).replace('.', ',')}
+                      </span>
+                    )}
+                    <span className="num flex-none font-semibold">{formatearImporte(a.importe)}</span>
+                    {ganandoId === a.id ? (
+                      <span className="flex items-center gap-1.5">
+                        <input
+                          autoFocus
+                          inputMode="decimal"
+                          placeholder="Cobro €"
+                          value={gananciaTxt}
+                          onChange={(e) => setGananciaTxt(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter') return
+                            const v = Number(gananciaTxt.replace(',', '.'))
+                            if (isFinite(v) && v >= 0) void ejecutar('g' + a.id, async () => { await onResolver(a, 'ganada', v); setGanandoId(null) })
+                          }}
+                          className={`num w-22 ${inputCls}`}
+                        />
+                        <button type="button" disabled={ocupado !== null}
+                          onClick={() => {
+                            const v = Number(gananciaTxt.replace(',', '.'))
+                            if (isFinite(v) && v >= 0) void ejecutar('g' + a.id, async () => { await onResolver(a, 'ganada', v); setGanandoId(null) })
+                          }}
+                          className="rounded-lg bg-acento px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">
+                          {ocupado === 'g' + a.id ? '…' : 'Cobrar'}
+                        </button>
+                        <button type="button" onClick={() => setGanandoId(null)} className="text-xs text-tinta-3">Cancelar</button>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1.5">
+                        <button type="button" disabled={ocupado !== null} onClick={() => empezarGanada(a)}
+                          className="rounded-lg border border-borde px-2.5 py-1 text-xs font-semibold text-verde hover:bg-superficie-2">
+                          ✓ Ganada
+                        </button>
+                        <button type="button" disabled={ocupado !== null}
+                          onClick={() => void ejecutar('p' + a.id, () => onResolver(a, 'perdida'))}
+                          className="rounded-lg border border-borde px-2.5 py-1 text-xs font-semibold text-rojo hover:bg-superficie-2">
+                          {ocupado === 'p' + a.id ? '…' : '✕ Perdida'}
+                        </button>
+                        <button type="button" disabled={ocupado !== null}
+                          onClick={() => void ejecutar('del' + a.id, () => onEliminar(a))}
+                          className="px-1 text-xs text-tinta-3 hover:text-rojo"
+                          title="Eliminar la apuesta y su gasto" aria-label={`Eliminar apuesta ${a.evento}`}>
+                          ✕
+                        </button>
+                      </span>
+                    )}
                   </div>
-                )
-              })}
-            </div>
+                ))}
+
+                {resueltas.length > 0 && (
+                  <>
+                    <p className="mt-4 mb-1 text-[11px] font-semibold tracking-wider text-tinta-3 uppercase">
+                      Historial
+                    </p>
+                    <div className="max-h-[220px] overflow-y-auto pr-1">
+                      {resueltas.map((a) => {
+                        const netoAp = a.estado === 'ganada' ? (a.ganancia ?? 0) - a.importe : -a.importe
+                        return (
+                          <div key={a.id} className="flex items-center gap-2.5 border-b border-borde py-1.5 text-[12.5px] last:border-b-0">
+                            <span
+                              className="inline-block h-2 w-2 flex-none rounded-full"
+                              style={{ background: a.estado === 'ganada' ? VERDE : ROJO }}
+                              aria-hidden="true"
+                            />
+                            <span className="w-12 flex-none text-tinta-3">{fechaCorta(a.fecha)}</span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {a.evento}
+                              {a.casa && <span className="text-tinta-3"> · {a.casa}</span>}
+                              {a.cuota != null && <span className="num text-tinta-3"> · @{String(a.cuota).replace('.', ',')}</span>}
+                            </span>
+                            <span className="num flex-none text-tinta-3">{formatearImporte(a.importe)}</span>
+                            <span className={`num w-18 flex-none text-right font-semibold ${netoAp >= 0 ? 'text-verde' : 'text-rojo'}`}>
+                              {signo(netoAp)}{formatearImporte(Math.abs(netoAp))}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

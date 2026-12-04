@@ -1,5 +1,6 @@
-import type { Categoria, Deuda, DeudaRecurrente, Gasto, GastoNuevo, Presupuesto } from '../types'
+import type { Apuesta, Categoria, Deuda, DeudaRecurrente, Gasto, GastoNuevo, Presupuesto } from '../types'
 import { CATEGORIAS_DEFECTO } from './categorias'
+import { hoyISO } from './formato'
 import { supabase } from './supabase'
 
 // ---------------------------------------------------------------------------
@@ -350,6 +351,133 @@ export async function eliminarDeudaRecurrente(id: number): Promise<void> {
     .from('deudas_recurrentes')
     .update({ activa: false })
     .eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// Apuestas con registro completo (tabla `apuestas`)
+// ---------------------------------------------------------------------------
+
+const CLAVE_APUESTAS = 'finanzas.apuestas.v1'
+
+function leerApuestasLocal(): Apuesta[] {
+  try {
+    return JSON.parse(localStorage.getItem(CLAVE_APUESTAS) ?? '[]') as Apuesta[]
+  } catch {
+    return []
+  }
+}
+
+function guardarApuestasLocal(lista: Apuesta[]) {
+  localStorage.setItem(CLAVE_APUESTAS, JSON.stringify(lista))
+}
+
+export async function listarApuestas(): Promise<Apuesta[]> {
+  if (!supabase) {
+    return leerApuestasLocal().sort(
+      (a, b) => b.fecha.localeCompare(a.fecha) || b.created_at.localeCompare(a.created_at),
+    )
+  }
+  const { data, error } = await supabase
+    .from('apuestas')
+    .select('*')
+    .order('fecha', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Apuesta[]
+}
+
+/**
+ * Crea una apuesta y su gasto asociado (el dinero sale al apostar).
+ * El gasto va en la categoría Apuestas (gasto) para que los resúmenes
+ * que ya existen (balance, neto de apuestas…) sigan cuadrando.
+ */
+export async function crearApuesta(nueva: {
+  fecha: string
+  evento: string
+  casa?: string | null
+  cuota?: number | null
+  importe: number
+}): Promise<void> {
+  const gasto = await anadirGasto({
+    fecha: nueva.fecha,
+    importe: nueva.importe,
+    tipo: 'gasto',
+    comercio: nueva.evento.trim(),
+    descripcion: nueva.casa?.trim() || null,
+    categoria_id: 'apuestas_gasto',
+    origen: 'manual',
+  })
+  const fila = {
+    fecha: nueva.fecha,
+    evento: nueva.evento.trim(),
+    casa: nueva.casa?.trim() || null,
+    cuota: nueva.cuota ?? null,
+    importe: nueva.importe,
+    estado: 'pendiente' as const,
+    gasto_id: gasto.id,
+  }
+  if (!supabase) {
+    const lista = leerApuestasLocal()
+    lista.push({ ...fila, id: idAleatorio(), created_at: new Date().toISOString() })
+    guardarApuestasLocal(lista)
+    return
+  }
+  const { error } = await supabase.from('apuestas').insert(fila)
+  if (error) throw new Error(error.message)
+}
+
+/**
+ * Resuelve una apuesta pendiente. Si se ganó, registra el ingreso del cobro
+ * (categoría Apuestas de ingreso) con la ganancia indicada (por defecto,
+ * importe × cuota).
+ */
+export async function resolverApuesta(
+  apuesta: Apuesta,
+  resultado: 'ganada' | 'perdida',
+  ganancia?: number,
+): Promise<void> {
+  let ingresoId: string | null = null
+  let cobro: number | null = null
+  if (resultado === 'ganada') {
+    cobro = ganancia ?? (apuesta.cuota ? Math.round(apuesta.importe * apuesta.cuota * 100) / 100 : apuesta.importe)
+    const ingreso = await anadirGasto({
+      fecha: hoyISO(),
+      importe: cobro,
+      tipo: 'ingreso',
+      comercio: apuesta.evento,
+      descripcion: apuesta.casa ? `Cobro de apuesta · ${apuesta.casa}` : 'Cobro de apuesta',
+      categoria_id: 'apuestas',
+      origen: 'manual',
+    })
+    ingresoId = ingreso.id
+  }
+  const cambios = {
+    estado: resultado,
+    ganancia: cobro,
+    ingreso_id: ingresoId,
+    resuelta_at: new Date().toISOString(),
+  }
+  if (!supabase) {
+    const lista = leerApuestasLocal()
+    const a = lista.find((x) => x.id === apuesta.id)
+    if (a) Object.assign(a, cambios)
+    guardarApuestasLocal(lista)
+    return
+  }
+  const { error } = await supabase.from('apuestas').update(cambios).eq('id', apuesta.id)
+  if (error) throw new Error(error.message)
+}
+
+/** Elimina una apuesta y los movimientos que generó (gasto e ingreso). */
+export async function eliminarApuesta(apuesta: Apuesta): Promise<void> {
+  if (apuesta.gasto_id) await eliminarGasto(apuesta.gasto_id)
+  if (apuesta.ingreso_id) await eliminarGasto(apuesta.ingreso_id)
+  if (!supabase) {
+    guardarApuestasLocal(leerApuestasLocal().filter((a) => a.id !== apuesta.id))
+    return
+  }
+  const { error } = await supabase.from('apuestas').delete().eq('id', apuesta.id)
   if (error) throw new Error(error.message)
 }
 

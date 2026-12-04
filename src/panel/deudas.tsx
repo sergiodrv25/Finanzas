@@ -32,17 +32,31 @@ export function Deudas({
 }: Props) {
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [mostrandoForm, setMostrandoForm] = useState<'ninguno' | 'puntual' | 'recurrente'>('ninguno')
+  const [mostrandoForm, setMostrandoForm] = useState<'ninguno' | 'recurrente'>('ninguno')
 
-  // formularios
+  // Alta rápida (siempre visible)
+  const [fecha, setFecha] = useState(hoyISO())
   const [concepto, setConcepto] = useState('')
   const [deudor, setDeudor] = useState('')
   const [importe, setImporte] = useState('')
+  // Formulario de recurrente
+  const [conceptoRec, setConceptoRec] = useState('')
+  const [deudorRec, setDeudorRec] = useState('')
+  const [importeRec, setImporteRec] = useState('')
   const [dia, setDia] = useState('1')
 
   const pendientes = deudas.filter((d) => d.estado === 'pendiente')
   const cobradas = deudas.filter((d) => d.estado === 'cobrada').slice(0, 5)
   const totalPendiente = pendientes.reduce((s, d) => s + d.importe, 0)
+
+  // Deudores ya conocidos, para autocompletar el "quién"
+  const deudoresConocidos = [
+    ...new Set(
+      [...deudas.map((d) => d.deudor), ...recurrentes.map((r) => r.deudor)]
+        .map((d) => d?.trim())
+        .filter((d): d is string => !!d),
+    ),
+  ]
 
   async function ejecutar(clave: string, accion: () => Promise<void>) {
     if (ocupado) return
@@ -57,16 +71,29 @@ export function Deudas({
     }
   }
 
-  function limpiarForm() {
-    setConcepto('')
-    setDeudor('')
-    setImporte('')
+  function limpiarFormRec() {
+    setConceptoRec('')
+    setDeudorRec('')
+    setImporteRec('')
     setDia('1')
     setMostrandoForm('ninguno')
   }
 
   const importeNum = Number(importe.replace(',', '.'))
   const formValido = concepto.trim().length > 0 && isFinite(importeNum) && importeNum > 0
+  const importeRecNum = Number(importeRec.replace(',', '.'))
+  const formRecValido = conceptoRec.trim().length > 0 && isFinite(importeRecNum) && importeRecNum > 0
+
+  function crearRapida() {
+    if (!formValido) return
+    void ejecutar('crear', async () => {
+      await onCrear({ fecha, concepto, deudor, importe: importeNum })
+      setConcepto('')
+      setDeudor('')
+      setImporte('')
+      setFecha(hoyISO())
+    })
+  }
 
   return (
     <div className="mb-3 rounded-2xl border border-borde bg-superficie p-5" id="deudas">
@@ -92,6 +119,30 @@ export function Deudas({
       )}
 
       {error && <p className="mb-2 text-xs text-rojo">{error}</p>}
+
+      {disponible && (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-borde bg-superficie-2/40 p-3"
+          onKeyDown={(e) => { if (e.key === 'Enter') crearRapida() }}
+        >
+          <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)}
+            className="num w-34 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento"
+            aria-label="Fecha de la deuda" />
+          <input placeholder="Concepto (cena, entradas…)" value={concepto} onChange={(e) => setConcepto(e.target.value)}
+            className="min-w-40 flex-1 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
+          <input placeholder="Quién" list="deudores-conocidos" value={deudor} onChange={(e) => setDeudor(e.target.value)}
+            className="w-32 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
+          <datalist id="deudores-conocidos">
+            {deudoresConocidos.map((d) => <option key={d} value={d} />)}
+          </datalist>
+          <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
+            className="num w-20 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none placeholder:text-tinta-3 focus:border-acento" />
+          <button type="button" disabled={!formValido || ocupado !== null} onClick={crearRapida}
+            className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
+            {ocupado === 'crear' ? '…' : '+ Me deben'}
+          </button>
+        </div>
+      )}
 
       {disponible && (
         <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
@@ -157,30 +208,6 @@ export function Deudas({
               </>
             )}
 
-            {mostrandoForm !== 'puntual' ? (
-              <button
-                type="button"
-                onClick={() => setMostrandoForm('puntual')}
-                className="mt-3 rounded-lg border border-borde px-3 py-1.5 !text-[12.5px] text-tinta-2 hover:bg-superficie-2"
-              >
-                + Añadir deuda
-              </button>
-            ) : (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input placeholder="Concepto" value={concepto} onChange={(e) => setConcepto(e.target.value)}
-                  className="w-40 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="Quién (opcional)" value={deudor} onChange={(e) => setDeudor(e.target.value)}
-                  className="w-32 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="€" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
-                  className="num w-20 rounded-lg border border-borde bg-superficie-2 px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <button type="button" disabled={!formValido || ocupado !== null}
-                  onClick={() => void ejecutar('crear', async () => { await onCrear({ fecha: hoyISO(), concepto, deudor, importe: importeNum }); limpiarForm() })}
-                  className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
-                  Guardar
-                </button>
-                <button type="button" onClick={limpiarForm} className="!text-[12.5px] text-tinta-3">Cancelar</button>
-              </div>
-            )}
           </div>
 
           {/* ------------------------------- Recurrentes */}
@@ -223,26 +250,26 @@ export function Deudas({
               </button>
             ) : (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input placeholder="Concepto (Spotify…)" value={concepto} onChange={(e) => setConcepto(e.target.value)}
+                <input placeholder="Concepto (Spotify…)" value={conceptoRec} onChange={(e) => setConceptoRec(e.target.value)}
                   className="w-36 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="Quién" value={deudor} onChange={(e) => setDeudor(e.target.value)}
+                <input placeholder="Quién" list="deudores-conocidos" value={deudorRec} onChange={(e) => setDeudorRec(e.target.value)}
                   className="w-24 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
-                <input placeholder="€/mes" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)}
+                <input placeholder="€/mes" inputMode="decimal" value={importeRec} onChange={(e) => setImporteRec(e.target.value)}
                   className="num w-18 rounded-lg border border-borde bg-superficie px-2.5 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
                 <label className="flex items-center gap-1 !text-[12.5px] text-tinta-3">
                   día
                   <input inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value)}
                     className="num w-11 rounded-lg border border-borde bg-superficie px-2 py-1.5 !text-[12.5px] outline-none focus:border-acento" />
                 </label>
-                <button type="button" disabled={!formValido || ocupado !== null}
+                <button type="button" disabled={!formRecValido || ocupado !== null}
                   onClick={() => void ejecutar('crearrec', async () => {
-                    await onCrearRecurrente({ concepto, deudor, importe: importeNum, dia: Number(dia) || 1 })
-                    limpiarForm()
+                    await onCrearRecurrente({ concepto: conceptoRec, deudor: deudorRec, importe: importeRecNum, dia: Number(dia) || 1 })
+                    limpiarFormRec()
                   })}
                   className="rounded-lg bg-acento px-3 py-1.5 !text-[12.5px] font-semibold text-white disabled:opacity-40">
                   Guardar
                 </button>
-                <button type="button" onClick={limpiarForm} className="!text-[12.5px] text-tinta-3">Cancelar</button>
+                <button type="button" onClick={limpiarFormRec} className="!text-[12.5px] text-tinta-3">Cancelar</button>
               </div>
             )}
           </div>

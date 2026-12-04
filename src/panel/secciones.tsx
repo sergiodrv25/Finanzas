@@ -43,25 +43,22 @@ interface KpisProps {
   previo: Gasto[] | null // período anterior equivalente (null = sin comparación)
   etiquetaComparacion: string
   serie: MesSerie[] // últimos 12 meses, para las minitendencias
+  pendienteCobro: number // total de deudas pendientes ("me deben")
+  numPendientes: number
+  onVerDeudas: () => void
 }
 
-export function Kpis({ periodo, previo, etiquetaComparacion, serie }: KpisProps) {
+export function Kpis({ periodo, previo, etiquetaComparacion, serie, pendienteCobro, numPendientes, onVerDeudas }: KpisProps) {
   const gastos = totalGastos(periodo) // sin apuestas
-  const ingresos = totalIngresos(periodo) // sin apuestas
+  const ingresos = totalIngresos(periodo) // sin apuestas (y sin nóminas: fuera del panel)
   const apuestas = resumenApuestas(periodo)
   // El balance sí es dinero real completo: incluye el neto de apuestas
   const balance = ingresos - gastos + apuestas.neto
-  const tasa = ingresos > 0 ? (balance / ingresos) * 100 : null
 
   const gastosPrev = previo ? totalGastos(previo) : null
   const ingresosPrev = previo ? totalIngresos(previo) : null
   const pct = (actual: number, prev: number | null) =>
     prev === null || prev === 0 ? null : ((actual - prev) / prev) * 100
-
-  const tasaPrev =
-    ingresosPrev !== null && ingresosPrev > 0 && gastosPrev !== null
-      ? ((ingresosPrev - gastosPrev + (previo ? resumenApuestas(previo).neto : 0)) / ingresosPrev) * 100
-      : null
 
   const hayApuestas = apuestas.apostado > 0 || apuestas.ganado > 0
 
@@ -93,15 +90,20 @@ export function Kpis({ periodo, previo, etiquetaComparacion, serie }: KpisProps)
           {hayApuestas ? 'ingresos − gastos ± apuestas' : 'ingresos − gastos'}
         </p>
       </div>
-      <div className="rounded-2xl border border-borde bg-superficie px-4.5 py-4">
-        <p className="text-[12.5px] text-tinta-2">Tasa de ahorro</p>
-        <p className="num mt-0.5 text-[27px] font-semibold tracking-tight">
-          {tasa === null ? '—' : `${Math.round(tasa)} %`}
+      <button
+        type="button"
+        onClick={onVerDeudas}
+        className="rounded-2xl border border-borde bg-superficie px-4.5 py-4 text-left hover:bg-superficie-2/40"
+        title="Ir a la sección Me deben"
+      >
+        <p className="text-[12.5px] text-tinta-2">Me deben</p>
+        <p className={`num mt-0.5 text-[27px] font-semibold tracking-tight ${pendienteCobro > 0 ? 'text-ambar' : ''}`}>
+          {formatearImporte(pendienteCobro)}
         </p>
         <p className="mt-0.5 text-xs text-tinta-3">
-          {tasa === null ? 'sin ingresos en el período' : <><Delta pct={tasaPrev === null || tasa === null ? null : tasa - tasaPrev} malSiSube={false} sufijo=" pts" /> {etiquetaComparacion}</>}
+          {numPendientes === 0 ? 'nada pendiente de cobro' : `${numPendientes} ${numPendientes === 1 ? 'deuda pendiente' : 'deudas pendientes'} · ver detalle`}
         </p>
-      </div>
+      </button>
     </div>
     {hayApuestas && (
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-borde bg-superficie px-4.5 py-2.5 text-[12.5px]">
